@@ -239,7 +239,7 @@ function endRide() {
     if (g.fainted) score(first ? 30 : 5, r.name + ' (fainted)'); else score(first ? 100 : 20, r.name + ' done!');
     const lvl = dizzyLevel(g.m.dizzy);
     if (lvl === 'ulti') { toast('You feel sick! Run to a dustbin'); g.vomitIn = 7; } else say(lvl === 'ok' ? 'after_ok' : 'after_dizzy');
-    if (g.done.size === ALL.length && !g.won) { g.won = true; later(() => { audio.sfx('win'); say('win', null, true); score(200, 'You finished the whole park!'); friends.forEach(f => f.dancing = 9); }, 5); }
+    if (g.done.size === ALL.length && !g.won) { g.won = true; later(() => { audio.sfx('win'); say('win', null, true); score(200, `${NAMES.player === 'You' ? 'You are' : NAMES.player + ' is'} Blue World ${me.look.woman ? 'Ki Rani' : 'Ka Raja'}!`); friends.forEach(f => f.dancing = 9); }, 5); }
     hud();
   });
 }
@@ -488,7 +488,7 @@ const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); saved('her
   const join = () => { const c = cleanCode($('code').value); $('code').value = c; if (c.length !== 5) { $('mpstatus').textContent = 'The code has 5 letters.'; return; } me.pos.x += time === 0 ? 1.3 : 0; go(c); };
   $('mpmake').onclick = () => go(); $('mpjoin').onclick = join; $('code').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); join(); } };
   $('mpleave').onclick = () => { net?.close(); onNet({ t: 'end' }); show('off', 'You are playing alone.'); };
-  $('mpshare').onclick = async () => { const url = `${location.origin}${location.pathname}?join=${$('mpcode').textContent}`; try { if (TOUCH && navigator.share) await navigator.share({ title: 'Blue World', url }); else { await navigator.clipboard.writeText(url); $('mpstatus').textContent = 'Link copied. Send it to a friend.'; } } catch (e) { if (e.name !== 'AbortError') $('mpstatus').textContent = url; } };
+  $('mpshare').onclick = async () => { const url = `${location.origin}${location.pathname}?join=${$('mpcode').textContent}`; try { if (TOUCH && navigator.share) await navigator.share({ title: 'Blue World Ka Raja', url }); else { await navigator.clipboard.writeText(url); $('mpstatus').textContent = 'Link copied. Send it to a friend.'; } } catch (e) { if (e.name !== 'AbortError') $('mpstatus').textContent = url; } };
   const c = cleanCode(new URLSearchParams(location.search).get('join') || ''); if (c.length === 5) { $('code').value = c; $('mpstatus').textContent = 'Type your name, then press Join.'; }
 }
 $('name').value = saved('name') || ''; setName($('name').value); $('name').oninput = e => setName(e.target.value); $('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('play').click(); } };
