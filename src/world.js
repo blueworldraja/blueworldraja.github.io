@@ -92,6 +92,8 @@ export function drawLogo(g, W, H) {
 
 export const BINS = [[-9, 30], [9, 4], [-16, -19], [-16, -46], [-23, -101.5], [-8, -101.5], [34, -14], [44, -60], [-27, 31.6], [-64, 17], [-92, -4], [72, -100], [112, -112]];
 export const BENCHES = [[-9, 20, Math.PI / 2], [9, 20, -Math.PI / 2], [-9, 9, Math.PI / 2], [-15.6, -23, Math.PI / 2], [-15.6, -50, Math.PI / 2], [42, -38, Math.PI / 2], [-28, -102.6, 0], [-66, 32, Math.PI], [-84, -6, 0], [90, -101.5, 0], [120, -112, 0]];
+// The park is lit by its sky, so nothing is drawn before the sky is here.
+const sky = await new THREE.TextureLoader().loadAsync('./assets/tex/sky.webp').catch(() => null);
 // Pools are real hollows: rz = depth of the oval, d = how deep the middle is.
 export const POOLS = [{ id: 'raindance', x: 80, z: -84, r: 8, rz: 8, d: .2 }, { id: 'rainy', x: 101, z: -64, r: 7, rz: 7, d: .5 }, { id: 'splash', x: 101, z: -86, r: 8, rz: 8, d: 1 }, { id: 'waterfall', x: 138, z: -196, r: 8, rz: 8, d: 1.3 }, { id: 'wavepool', x: 131, z: -80, r: 17, rz: 14, d: 1.4 }];
 export function floorAt(x, z) { for (const p of POOLS) { const k = Math.hypot((x - p.x) / p.r, (z - p.z) / p.rz); if (k < 1) return -p.d * Math.min(1, (1 - k) / .45); } return 0; }
@@ -250,7 +252,7 @@ export function buildWorld(scene) {
   scene.add(ground.mesh(false), b.mesh(), far.mesh(false));
 
   // ---------- sky and light ----------
-  loader.load('./assets/tex/sky.webp', t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; scene.background = scene.environment = t; });
+  if (sky) { sky.mapping = THREE.EquirectangularReflectionMapping; sky.colorSpace = THREE.SRGBColorSpace; scene.background = scene.environment = sky; } else scene.background = new THREE.Color('#7fb4dc');
   scene.environmentIntensity = 1.35; scene.backgroundIntensity = 2.1; scene.fog = new THREE.Fog('#cfdde8', 170, 480);
   const sunDir = new THREE.Vector3(.556, .741, .376), sun = new THREE.DirectionalLight('#fff0d8', 4.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 170 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04; sun.shadow.radius = 2;
