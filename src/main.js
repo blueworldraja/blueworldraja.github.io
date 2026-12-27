@@ -7,6 +7,7 @@ import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
 import { buildBirds } from './birds.js';
+import { startPhoto } from './photo.js';
 import { startExtras } from './extras.js';
 import { startStory } from './story.js';
 import { buildFair, startFair, STALLS } from './fair.js';
@@ -417,7 +418,7 @@ function press(code) {
   if (code === 'Space' && g.mode === 'walk') return jump();
   if (code === 'KeyF' && g.mode === 'drive') return wheels.horn(); if (code === 'KeyQ' && g.mode === 'drive') return wheels.radio();
   if (code === 'KeyT') return bigMap();
-  if (code === 'Digit4') keysOff = !keysOff;
+  if (code === 'Digit4') keysOff = !keysOff; if (code === 'Digit0' && $('photo').hidden) photoBooth.snap();
   for (const id in FOLD) if (code === 'Digit' + FOLD[id][0]) fold(id);
   if (code === 'KeyM') toast(audio.toggleMute() ? 'Sound off' : 'Sound on');
   if (code === 'KeyV' && g.mode === 'ride') g.outside = !g.outside;
@@ -656,6 +657,7 @@ $('best').textContent = best ? 'Best score: ' + best : 'First visit';
 if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); saved('samosa', '[]'); saved('wear', '{}'); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/10, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
 const NOTICES = ['One blue slipper, left foot only, found near the lake.', 'Hold your cap on the coaster. Yesterday’s cap is still in a tree.', 'Please use the dustbin when you feel sick. It is hungry.', 'The lemon water contains lemon. We checked twice.', 'If you jump off a ride, the park will not catch you.', 'The bear has danced since morning. Please clap.', 'Twenty golden samosas are hidden in the park. Who hides samosas?', 'Overheard at the gate: type NAACHO in the code box.', 'Keep an eye on your wallet near the fountain.'];
 let nt = 0; const notice = () => { $('notice').textContent = NOTICES[nt++ % NOTICES.length]; }; notice(); setInterval(() => { if (!g.on) notice(); }, 6000);
+const photoBooth = startPhoto({ g, me, friends, scene, renderer, camera, audio, score, $, night: () => dark, lock: () => { if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); } }); $('photobtn').onclick = () => photoBooth.snap();
 $('cheat').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { $('cheatsay').textContent = extras.cheat(e.target.value); e.target.value = ''; } };
 // ---------- main screen panels: open on a big screen, buttons with a sliding sheet on a small one ----------
 const SMALL = matchMedia('(max-width:900px),(max-height:620px)'), sheets = [$('side'), $('mp')], shut = () => { if (SMALL.matches) sheets.forEach(d => { d.open = false; }); };
@@ -681,7 +683,7 @@ const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.
   : [...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';
 function setKeys() {
-  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map']]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...chips()], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
+  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map'], ...(g.mode === 'walk' ? [['Digit0', '0', 'Photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...chips()], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
   $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; if (code === 'KeyE') fair.fire(false); }; return b; }));
   for (const c of ['Space', 'ShiftLeft', 'KeyC', 'KeyX', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyP', 'KeyR', 'KeyV', 'KeyJ', 'KeyB', 'KeyL', 'KeyO', 'KeyK', 'KeyY', 'KeyU', 'KeyI', 'KeyZ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
 }
