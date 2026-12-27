@@ -167,7 +167,7 @@ export function buildWorld(scene) {
   scene.add(board(logo, 8, 6, 0, 9.6, 40.5, 0, .3, 1), board(logo, 8, 6, 0, 9.6, 39.5, Math.PI, .3, 1), sign(['WELCOME · AAIYE HUZOOR'], 8.6, .8, '#0b3d91', '#fff', 0, 6.7, 40.72), sign(['PHIR AANA BHAIYA'], 8.6, .8, '#0b3d91', '#fff', 0, 6.7, 39.28, Math.PI));
 
   // ticket booth and its line
-  box(-17, 41, -11, 45, 4);
+  box(-17, 41, -11, 45, 4); box(-15.2, 45, -12.8, 45.5, 1.2);
   b.use('wall').box('#fbe3a8', 6, 3.4, 4, -14, 1.7, 43).use('stone').box('#d9cbb8', 6.1, .8, 4.1, -14, .4, 43).use('metal').box('#1c5fc0', 6.8, .22, 5.2, -14, 3.5, 43.3).use('plain').box('#1d2731', 1.9, 1.15, .1, -14, 1.7, 45).use('wood').box('#fff', 2.3, .1, .5, -14, 1.08, 45.2);
   scene.add(sign(['TICKET COUNTER', '₹600'], 3.4, 1.1, '#c4161c', '#fff', -14, 2.86, 45.07));
   rail(-15, 46, -15, 54.5); rail(-13, 47.8, -13, 54.5);
@@ -190,7 +190,7 @@ export function buildWorld(scene) {
   moving.push(dt => { ft += dt; for (let i = 0; i < 260; i++) { const a = i * 2.4, t = (ft * .8 + i * .137) % 1.35, r = (1.1 + (i % 3) * .45) * t * 1.7; dm.makeScale(1, 1.7, 1).setPosition(Math.cos(a) * r, Math.max(.8, 4 + 3.4 * t - 5 * t * t), 14 + Math.sin(a) * r); drops.setMatrixAt(i, dm); } drops.instanceMatrix.needsUpdate = true; });
 
   // ---------- fairy castle on its island ----------
-  { const X = 20, Z = -87; b.use('rock').cyl('#d8cfc0', 15, 16.5, 1.4, X, .4, Z, 30);
+  { const X = 20, Z = -87; circle(X, Z, 16.4, 1.4); b.use('rock').cyl('#d8cfc0', 15, 16.5, 1.4, X, .4, Z, 30);
     b.use('stone').box('#aebfc6', 22, 5, 9, X, 3, Z + 1).use('wall').box('#f6c9c0', 17, 5, 7, X, 8, Z).box('#fbd9d0', 9, 5, 6, X, 12.6, Z);
     b.use('path').box('#fff', 22.5, .35, 9.5, X, 5.55, Z + 1).box('#fff', 17.5, .3, 7.4, X, 10.6, Z).use('metal').add(new THREE.CylinderGeometry(.6, 6.4, 4, 4), '#2c6fd6', X, 17, Z, 0, Math.PI / 4);
     const tower = (dx, dz, y, h, r) => { b.use(y < 4 ? 'stone' : 'wall').cyl(y < 4 ? '#b9c8cd' : '#f9d6cc', r, r * 1.06, h, X + dx, y + h / 2, Z + dz, 18).use('path').cyl('#fff', r * 1.18, r * 1.02, .5, X + dx, y + h, Z + dz, 18).use('metal').cyl('#2c6fd6', .03, r * 1.25, r * 3.6, X + dx, y + h + .2 + r * 1.8, Z + dz, 18).add(new THREE.SphereGeometry(.16, 8, 6), '#f2c230', X + dx, y + h + .3 + r * 3.6, Z + dz).use('glass').box('#1d3950', r * .5, 1.3, .1, X + dx, y + h * .72, Z + dz + r * 1.02); };
@@ -221,7 +221,7 @@ export function buildWorld(scene) {
 
   // ---------- food and shops ----------
   [['CHAI SAMOSA', '#e8a33a'], ['BUN & BURGER', '#d8453a'], ['PUNJABI DHABA', '#3f9b56'], ['JUICE CORNER', '#f08a24'], ['TOPI CHASHMA', '#2c7fc6'], ['PHOTO STUDIO', '#8a4aa8']].forEach(([t, col], i) => {
-    const z = -14 - i * 8.6; box(52, z - 4, 60, z + 4, 6); b.use('wall').box(['#fff0d6', '#ffe2d0', '#e8f4dc'][i % 3], 8, 5.2, 8, 56, 2.6, z).use('path').box('#fff', 8.3, .3, 8.3, 56, 5.3, z).use('stone').box('#d9cbb8', 8.1, .6, 8.1, 56, .3, z).use('plain').box('#33261c', .1, 2, 5, 51.97, 2, z).use('wood').box('#fff', .8, .12, 5.4, 51.7, 1.05, z).use('metal');
+    const z = -14 - i * 8.6; box(52, z - 4, 60, z + 4, 6); box(51.3, z - 2.7, 52, z + 2.7, 1.2); b.use('wall').box(['#fff0d6', '#ffe2d0', '#e8f4dc'][i % 3], 8, 5.2, 8, 56, 2.6, z).use('path').box('#fff', 8.3, .3, 8.3, 56, 5.3, z).use('stone').box('#d9cbb8', 8.1, .6, 8.1, 56, .3, z).use('plain').box('#33261c', .1, 2, 5, 51.97, 2, z).use('wood').box('#fff', .8, .12, 5.4, 51.7, 1.05, z).use('metal');
     for (let k = 0; k < 9; k++) b.box(k % 2 ? '#fff' : col, 1.9, .06, .66, 51.2, 3.35, z - 2.64 + k * .66, 0, 0, .32); scene.add(sign([t], 5.8, .95, col, '#fff', 51.93, 4.4, z, -Math.PI / 2)); });
 
   // nimbu paani stall

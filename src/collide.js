@@ -17,10 +17,19 @@ export function pushOut(p, r) {
     }
   }
 }
-export function blocked(x, z, r = .4, y = 0) {
+export function blocked(x, z, r = .4, y = 0, thin = 0) {
   for (const b of boxes) if (y < b.h && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
-  for (const c of circles) if (y < c.h && Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1) return true;
+  for (const c of circles) if (y < c.h && c.r >= thin && Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1) return true;
   return false;
+}
+// Keep p out of everything solid. If it is squeezed into a corner, go back to its last good spot, or else to the nearest free one.
+export function settle(p, r = .33) {
+  const at = p.pos; pushOut(at, r);
+  if (blocked(at.x, at.z, r - .05)) {
+    if (p.ok && Math.hypot(p.ok.x - at.x, p.ok.z - at.z) < 1.5) { at.x = p.ok.x; at.z = p.ok.z; return; }
+    search: for (let d = .4; d < 8; d += .4) for (let a = 0; a < 6.28; a += .4) { const x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d; if (!blocked(x, z, r)) { at.x = x; at.z = z; break search; } }
+  }
+  (p.ok ??= {}).x = at.x; p.ok.z = at.z;
 }
 export function clearPath(a, b, r = .45) {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .3);
@@ -31,7 +40,8 @@ export function clearPath(a, b, r = .45) {
 export function camReach(a, c) {
   for (let i = 1; i <= 24; i++) {
     const k = i / 24, y = a.y + (c.y - a.y) * k;
-    if (y < Math.min(.3, a.y - .2) || blocked(a.x + (c.x - a.x) * k, a.z + (c.z - a.z) * k, .25, y)) return (i - 1) / 24;
+    if (blocked(a.x + (c.x - a.x) * k, a.z + (c.z - a.z) * k, .25, y, .6)) // lamp posts and tree trunks do not stop it
+      return (i - 1) / 24;
   }
   return 1;
 }
