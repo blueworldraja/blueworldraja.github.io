@@ -36,6 +36,7 @@ const everyone = [];
 const spawn = (look, x, z, yaw = 0, name) => { const p = new Person(look); p.name = name; p.who = look.kind || name; p.yaw = yaw; p.root.rotation.y = yaw; p.pos.set(x, 0, z); scene.add(p.root); everyone.push(p); return p; };
 const pick = a => a[Math.random() * a.length | 0];
 const me = spawn(LOOKS.player, 0, 64, Math.PI, 'player');
+new ResizeObserver(() => $('menu').style.setProperty('--th', $('ticket').offsetHeight + 'px')).observe($('ticket')); // the logo takes the room the ticket leaves
 const friends = ['golu', 'pintu', 'lala', 'bablu'].map((n, i) => { const f = spawn(LOOKS[n], -3 + i * 2, 66, Math.PI, n); f.route = []; return f; });
 const guard = spawn(LOOKS.guard, 4.2, 41.6, 0, 'guard'); circles.push({ x: 4.2, z: 41.6, r: .3, rz: .3, h: 1.8 });
 spawn(LOOKS.clerk, -14, 45.02, 0, 'clerk').pos.z = 44.2; spawn(LOOKS.nimbu, STALL.x, STALL.z - 1.35, 0, 'nimbu'); circles.push({ x: STALL.x, z: STALL.z - 1.35, r: .3, rz: .3, h: 1.8 });
