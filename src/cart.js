@@ -19,7 +19,7 @@ export function model(col, police) {
 export function buildCarts(scene) {
   return [[-12, 33, Math.PI, '#2f8fe0'], [14, -8, 0, '#e2374f'], [-16, -98, 0, '#39b36a'], [40, -100, 0, '#f2b632'], [-84, -128, 0, '#a050d0'], [60, 34, -1.57, '#2f8fe0']].map(([x0, z0, yaw, col]) => {
     let x = x0, z = z0; search: for (let d = 0; d < 14; d += 1) for (let a = 0; a < 6.28; a += .5) { const X = x0 + Math.cos(a) * d, Z = z0 + Math.sin(a) * d; if (!blocked(X, Z, 2)) { x = X; z = Z; break search; } }
-    const root = model(col); scene.add(root); const c = { root, x, z, yaw, v: 0, name: 'cart', cols: [0, 1].map(() => { const q = { x: 0, z: 0, r: .72, rz: .72, h: 1.4 }; circles.push(q); return q; }) }; place(c, true); return c;
+    const root = model(col); scene.add(root); const c = { root, x, z, yaw, v: 0, name: 'cart', cols: [0, 1].map(() => { const q = { x: 0, z: 0, r: .72, rz: .72, h: 1.4, move: true }; circles.push(q); return q; }) }; place(c, true); return c;
   });
 }
 function place(c, solid) { c.root.position.set(c.x, 0, c.z); c.root.rotation.y = c.yaw; c.cols.forEach((q, i) => { const k = i ? -.75 : .65; q.x = solid ? c.x + Math.sin(c.yaw) * k : 1e5; q.z = solid ? c.z + Math.cos(c.yaw) * k : 1e5; }); }

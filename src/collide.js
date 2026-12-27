@@ -10,16 +10,26 @@ export const rail = (x0, z0, x1, z1) => { const b = box(x0, z0, x1, z1, 1.2); b.
 const inRim = (c, x, z, r) => { const dx = x - c.x, dz = z - c.z; if (dz > 0 && Math.abs(dx) < c.gap - r) return 0; const d = Math.hypot(dx / c.r, dz / c.rz) || .001, w = (c.rim + r) / Math.min(c.r, c.rz); return Math.abs(d - 1) < w ? (d < 1 ? 1 - w : 1 + w) / d : 0; };
 const inDoor = (c, x, z) => c.door && x > c.door[0] && x < c.door[2] && z > c.door[1] && z < c.door[3];
 
+// Only look at what stands in the same 8 m square. Things that move carry move: true and are always looked at.
+const CELL = 8, REACH = 2.1, NONE = { b: [], c: [] }; let grid = new Map(), counted = -1, all = NONE;
+function around(x, z, r) {
+  if (counted !== boxes.length * 1e4 + circles.length) {
+    counted = boxes.length * 1e4 + circles.length; grid = new Map(); const moving = circles.filter(c => c.move); all = { b: boxes, c: circles };
+    const put = (k, o, x0, z0, x1, z1) => { for (let i = Math.floor((x0 - REACH) / CELL); i <= Math.floor((x1 + REACH) / CELL); i++) for (let j = Math.floor((z0 - REACH) / CELL); j <= Math.floor((z1 + REACH) / CELL); j++) { const id = i * 1000 + j; if (!grid.has(id)) grid.set(id, { b: [], c: [...moving] }); grid.get(id)[k].push(o); } };
+    for (const b of boxes) put('b', b, b.x0, b.z0, b.x1, b.z1); for (const c of circles) if (!c.move) { const m = c.rim ? c.rim + .3 : 0; put('c', c, c.x - c.r - m, c.z - c.rz - m, c.x + c.r + m, c.z + c.rz + m); } NONE.c = moving;
+  }
+  return r > 2 ? all : grid.get(Math.floor(x / CELL) * 1000 + Math.floor(z / CELL)) || NONE;
+}
 export function pushOut(p, r, pass) {
   for (let turn = 0; turn < 2; turn++) {
-    for (const b of boxes) {
+    const here = around(p.x, p.z, r); for (const b of here.b) {
       if (pass && b.low) continue;
       const l = p.x - b.x0 + r, R = b.x1 + r - p.x, n = p.z - b.z0 + r, f = b.z1 + r - p.z;
       if (l <= 0 || R <= 0 || n <= 0 || f <= 0) continue;
       const m = Math.min(l, R, n, f);
       if (m === l) p.x = b.x0 - r; else if (m === R) p.x = b.x1 + r; else if (m === n) p.z = b.z0 - r; else p.z = b.z1 + r;
     }
-    for (const c of circles) {
+    for (const c of here.c) {
       if (pass && c.low || inDoor(c, p.x, p.z)) continue;
       if (c.rim) { const k = inRim(c, p.x, p.z, r); if (k) { p.x = c.x + (p.x - c.x) * k; p.z = c.z + (p.z - c.z) * k; } continue; }
       const dx = p.x - c.x || .001, dz = p.z - c.z, d = Math.hypot(dx / (c.r + r), dz / (c.rz + r));
@@ -28,8 +38,8 @@ export function pushOut(p, r, pass) {
   }
 }
 export function blocked(x, z, r = .4, y = 0, thin = 0, pass) {
-  for (const b of boxes) if (y < b.h && !(pass && b.low) && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
-  for (const c of circles) if (y < c.h && c.r >= thin && !(pass && c.low) && !inDoor(c, x, z) && (c.rim ? inRim(c, x, z, r) : Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1)) return true;
+  const here = around(x, z, r); for (const b of here.b) if (y < b.h && !(pass && b.low) && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
+  for (const c of here.c) if (y < c.h && c.r >= thin && !(pass && c.low) && !inDoor(c, x, z) && (c.rim ? inRim(c, x, z, r) : Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1)) return true;
   return false;
 }
 // Keep p out of everything solid. If it is squeezed into a corner, go back to its last good spot, or else to the nearest free one.
