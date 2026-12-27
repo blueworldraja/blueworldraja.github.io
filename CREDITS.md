@@ -3,6 +3,7 @@ Fan-made game. Not connected with Blue World Theme Park or its owners. Character
 
 - People: Microsoft Rocketbox Avatar Library, (c) Microsoft Corporation, MIT licence, https://github.com/microsoft/Microsoft-Rocketbox (reposed, simplified, recoloured)
 - Ground, wall, roof and sky textures: Poly Haven, CC0, https://polyhaven.com
+- Voices: AI-generated with VoxCPM2 (OpenBMB, Apache-2.0), https://github.com/OpenBMB/VoxCPM. No real person was recorded or copied.
 - three.js, MIT licence, https://threejs.org
 - Park layout: drawn by hand after looking at public maps of the park; no map data or images are included.
 - Park buildings, rides, logo, dialogue and sound effects: original work for this game.
