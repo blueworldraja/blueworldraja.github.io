@@ -33,8 +33,8 @@ export function buildNight(scene, rides, few, sfx) {
   const sky = new THREE.Points(fg, new THREE.PointsMaterial({ size: 1.5, map: glowMap, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sky.frustumCulled = false; sky.visible = false; scene.add(sky);
   let fi = 0, fireT = 3, shells = []; const c = new THREE.Color();
   const burst = (x, y, z) => { const a = new THREE.Color(NEON[Math.random() * 6 | 0]), b = new THREE.Color(NEON[Math.random() * 6 | 0]), n = few ? 60 : 110, v = 9 + Math.random() * 6, flat = Math.random() < .25; for (let i = 0; i < n; i++) { const k = fi++ % N, u = Math.random() * 2 - 1, t = Math.random() * 6.283, q = Math.sqrt(1 - u * u), s = v * (flat ? 1 : .85 + Math.random() * .3); fp.set([x, y, z], k * 3); fv.set([Math.cos(t) * (flat ? 1 : q) * s, flat ? Math.sin(t) * s : u * s, flat ? 0 : Math.sin(t) * q * s], k * 3); (i % 3 ? a : b).toArray(tint, k * 3); fl[k] = 1.9; } };
-  let level = -1;
-  return (dt, time, w, camera, playing) => {
+  let level = -1, partyT = 0;
+  const step = (dt, time, w, camera, playing) => {
     const on = w.lamp; if (Math.abs(on - level) > .004) { level = on; for (const s of SIGNS) s.emissiveIntensity = s.userData.glow + on * .75; nightWindows(on); pool.material.opacity = on * .5; pool.visible = lamps.visible = strings.visible = moving.visible = on > .01; for (const p of [strings, lamps, moving]) p.material.uniforms.on.value = on; }
     if (on > .01) {
       for (const p of [strings, moving]) p.material.uniforms.t.value = time;
@@ -42,9 +42,11 @@ export function buildNight(scene, rides, few, sfx) {
       const L = [...LAMPS].sort((a, b) => (a[0] - camera.position.x) ** 2 + (a[1] - camera.position.z) ** 2 - (b[0] - camera.position.x) ** 2 - (b[1] - camera.position.z) ** 2); near.forEach((l, i) => { l.position.set(L[i][0], 3.9, L[i][1]); l.intensity = 34 * on; });
       if (flood) { flood.intensity = 260 * on; flood.color.setHSL(.83 + .1 * Math.sin(time * .3), .8, .7); }
     } else { if (flood) flood.intensity = 0; } if (on <= .01) near.forEach(l => { l.intensity = 0; });
-    if (on > .85 && playing && (fireT -= dt) < 0) { fireT = shells.length ? .7 + Math.random() * 1.6 : 1 + Math.random() * 3; if (Math.random() < .12) fireT = 9; shells.push({ x: 20 + Math.random() * 60 - 30, z: -120 + Math.random() * 24, y: 4, top: 34 + Math.random() * 20 }); }
+    partyT -= dt; if ((on > .85 || partyT > 0) && playing && (fireT -= dt) < 0) { fireT = shells.length ? .7 + Math.random() * 1.6 : 1 + Math.random() * 3; if (Math.random() < .12) fireT = 9; shells.push({ x: 20 + Math.random() * 60 - 30, z: -120 + Math.random() * 24, y: 4, top: 34 + Math.random() * 20 }); }
     for (const s of shells) { s.y += (s.top + 6 - s.y) * dt * 1.5; const k = fi++ % N; fp.set([s.x, s.y, s.z], k * 3); fv.fill(0, k * 3, k * 3 + 3); tint.set([1, .8, .4], k * 3); fl[k] = .5; if (s.y >= s.top) { s.gone = true; burst(s.x, s.y, s.z); sfx('firework'); } } shells = shells.filter(s => !s.gone);
     let any = false; for (let k = 0; k < N; k++) { if (fl[k] <= 0) continue; any = true; fl[k] -= dt; const j = k * 3, d = Math.exp(-dt * 1.3); fv[j] *= d; fv[j + 1] = fv[j + 1] * d - 3.2 * dt; fv[j + 2] *= d; fp[j] += fv[j] * dt; fp[j + 1] += fv[j + 1] * dt; fp[j + 2] += fv[j + 2] * dt; const b = Math.max(0, Math.min(1, fl[k] / 1.2)) * (fl[k] < .8 ? .6 + Math.random() * .8 : 1) * 1.6; for (let q = 0; q < 3; q++) fc[j + q] = tint[j + q] * b; }
     sky.visible = any; if (any) fg.attributes.position.needsUpdate = fg.attributes.color.needsUpdate = true;
   };
+  step.party = secs => { partyT = secs; fireT = 0; };
+  return step;
 }

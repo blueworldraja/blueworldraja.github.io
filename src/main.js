@@ -6,6 +6,8 @@ import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
 import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
+import { startStory } from './story.js';
+import { buildFair, startFair, STALLS } from './fair.js';
 import { buildCarts, startCarts } from './cart.js';
 import { buildDecor, CARTS, BALLOONS } from './decor.js';
 import { buildMasti, startMasti, PAAN } from './masti.js';
@@ -28,7 +30,7 @@ addEventListener('resize', resize); resize();
 { const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
 await loadPeople(k => { $('stub').style.setProperty('--load', k); });
 const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
-buildMasti(scene); buildDecor(scene, rides); const carts = buildCarts(scene);
+buildMasti(scene); buildFair(scene, rides); buildDecor(scene, rides); const carts = buildCarts(scene);
 const weather = buildWeather(scene, sun, TOUCH), night = buildNight(scene, rides, TOUCH, n => audio.sfx(n)); let raining = false, dark = false, skyTime;
 const ALL = [...rides, ...ZONES]; // everything that counts as visited
 const gateBar = rail(-4.9, 39.7, 4.9, 40.3);
@@ -46,6 +48,7 @@ spawn(LOOKS.clerk, -14, 45.02, 0, 'clerk').pos.z = 44.2; spawn(LOOKS.nimbu, STAL
 
 { const u = CROWD.findIndex(c => c.kind === 'uncle'), p = spawn(CROWD[u], PAAN.x, PAAN.z - 1.3, 0, 'paan'); p.who = 'paan'; circles.push({ x: PAAN.x, z: PAAN.z - 1.3, r: .3, rz: .3, h: 1.8 }); }
 for (const [i, c] of CARTS.entries()) { const men = CROWD.filter(c => c.kind !== 'aunty'), p = spawn(men[(i * 4 + 1) % men.length], c.x + .45, c.z - 1.15, 0, 'vendor'); c.man = p; }
+for (const [i, s] of STALLS.entries()) { const men = CROWD.filter(c => c.kind !== 'aunty'), x = s.x + (s.id === 'bell' ? 1.5 : s.id === 'cricket' ? 2.9 : 1.85), z = s.z + (s.id === 'bell' ? -.4 : s.id === 'cricket' ? .6 : -.75); spawn(men[(i * 3 + 2) % men.length], x, z, 0, 'vendor'); circles.push({ x, z, r: .3, rz: .3, h: 1.8 }); }
 const slotZ = i => 46.2 + i * .98, SLOTS = 7;
 const queue = Array.from({ length: SLOTS }, (_, i) => { const p = spawn(CROWD[(i * 3 + 5) % CROWD.length], -14, slotZ(i), Math.PI); p.route = []; return p; });
 
@@ -69,7 +72,7 @@ const standAt = (p, x, z, yaw) => { scene.add(p.root); p.pos.set(x, 0, z); p.yaw
 const g = { on: false, mode: 'walk', money: 1500, points: 0, ticket: false, inside: false, done: new Set(), slot: -1, ride: null, m: newMeters(), yaw: 0, pitch: -.12, look: { x: 0, y: 0 }, outside: false, vel: V(0, 0, 0), dist: 4.2, eye: 1.6, up: 0, busy: false, down: 0, sick: 0, vomitIn: 0, fainted: false, won: false, done2: new Set(), water: null, under: 0, air: 1, carry: null };
 const stick = { x: 0, y: 0, on: false }, keys = {}, trail = [];
 
-let masti = null, wheels = null; const camYaw = { t: 0 };
+let masti = null, wheels = null, fair = null, story = null; const camYaw = { t: 0 };
 const recent = []; let talking = false; const waiting = [];
 const NAMES = { golu: 'Golu', pintu: 'Pintu', lala: 'Lala', bablu: 'Bablu', guard: 'Guard', clerk: 'Ticket wala', nimbu: 'Nimbu wala', paan: 'Paan wala', uncle: 'Chacha', aunty: 'Aunty', ladka: 'Launda', player: 'Tum' };
 function say(trigger, who, now) {
@@ -92,10 +95,11 @@ function nextLine() {
 }
 let toastT; const toast = t => { $('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 2600); };
 const score = (n, why) => { g.points = Math.max(0, g.points + n); if (g.points > best) try { localStorage.setItem('jalwa', g.points); } catch { /* private window */ } toast(`${why}  ${n > 0 ? '+' : ''}${n} points`); hud(); };
-const goal = () => !g.ticket ? { x: -14, z: 56 } : !g.inside ? { x: 0, z: 41 } : ALL.filter(r => !g.done.has(r.id)).map(r => ({ x: r.door.x, z: r.door.z, name: r.name, d: r.door.distanceToSquared(me.pos) })).sort((a, b) => a.d - b.d)[0];
+const goal = () => !g.ticket ? { x: -14, z: 56 } : !g.inside ? { x: 0, z: 41 } : g.story?.m && story.target() || nextRide();
+const nextRide = () => ALL.filter(r => !g.done.has(r.id)).map(r => ({ x: r.door.x, z: r.door.z, name: r.name, d: r.door.distanceToSquared(me.pos) })).sort((a, b) => a.d - b.d)[0];
 function hud() {
   $('money').textContent = '₹' + g.money; $('points').textContent = 'Points ' + g.points;
-  const next = goal(), list = [['Buy a ticket', g.ticket], ['Show it at the gate', g.inside], [`Rides and pools: ${g.done.size} of ${ALL.length}`, g.done.size === ALL.length]]; if (g.inside && next) list.push(['Next: ' + next.name, false]); if (g.dare) list.push([`Dare: ${g.dare.t}${g.dare.n > 1 ? ` ${g.dare.done}/${g.dare.n}` : ''} (${Math.max(0, Math.ceil(g.dare.left))} s)`, false]); $('pocket').textContent = masti?.pocket() ? 'Pocket: ' + masti.pocket() + (g.hidden ? ' (in socks)' : '') : '';
+  const next = nextRide(), list = [['Buy a ticket', g.ticket], ['Show it at the gate', g.inside], [`Rides and pools: ${g.done.size} of ${ALL.length}`, g.done.size === ALL.length]]; if (g.inside && next) list.push(['Next: ' + next.name, false]); if (story?.line) list.unshift([story.line, false]); else if (g.inside && story?.target()) list.unshift([`${story.number}: go to the yellow light`, false]); if (g.dare) list.push([`Dare: ${g.dare.t}${g.dare.n > 1 ? ` ${g.dare.done}/${g.dare.n}` : ''} (${Math.max(0, Math.ceil(g.dare.left))} s)`, false]); $('pocket').textContent = masti?.pocket() ? 'Pocket: ' + masti.pocket() + (g.hidden ? ' (in socks)' : '') : '';
   $('tasks').replaceChildren(...list.map(([t, ok]) => { const li = document.createElement('li'); li.textContent = (ok ? '✓ ' : '○ ') + t; li.className = ok ? 'ok' : ''; return li; }));
 }
 const later = (f, s) => { timers.push({ f, s }); }, timers = []; // game time, so pause works
@@ -153,7 +157,7 @@ function stroll(p, dt) {
 let bumpT = 0;
 const STILL = new Set([guard, ...everyone.filter(p => p.name === 'clerk' || /^(nimbu|paan|vendor)$/.test(p.name))]);
 function separate() { // people never stand inside each other
-  const a = [...everyone, ...pals.values()].filter(p => p.root.parent === scene && !p.held && !p.fly && !(p === me && /air|dead|wait|hide|drive/.test(g.mode)));
+  const a = [...everyone, ...pals.values()].filter(p => p.root.parent === scene && !p.held && !p.fly && !(p === me && /air|dead|wait|hide|drive|game/.test(g.mode)));
   const still = a.map(p => STILL.has(p) || !!p.net || queue.includes(p) || p === me && g.mode !== 'walk');
   for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
     const p = a[i], q = a[j]; if (still[i] && still[j]) continue;
@@ -276,7 +280,7 @@ function endRide() {
   const r = g.ride; if (g.busy) return;
   fade(() => {
     leaveRide(r);
-    masti.event('ride'); const first = !g.done.has(r.id); g.done.add(r.id);
+    masti.event('ride'); masti.event('ride:' + r.id); const first = !g.done.has(r.id); g.done.add(r.id);
     if (g.fainted) score(first ? 30 : 5, r.name + ' (fainted)'); else score(first ? 100 : 20, r.name + ' done!');
     const lvl = dizzyLevel(g.m.dizzy);
     if (lvl === 'ulti') { toast('You feel sick! Run to a dustbin'); g.vomitIn = 7; } else say(lvl === 'ok' ? 'after_ok' : 'after_dizzy');
@@ -356,7 +360,7 @@ function action() {
   if (g.busy || g.down > 0 || g.sick > 0) return null;
   if (g.mode === 'queue') return queue[0] === me && near(-14, slotZ(0), .4) ? ['Buy ticket ₹600', () => { g.money -= 600; g.ticket = true; audio.sfx('coin'); say('ticket', null, true); leaveLine(); hud(); }] : ['Leave the line', () => { leaveLine(); me.route = []; standAt(me, -11.9, clamp(me.pos.z, 47, 60), 0); }];
   if (g.mode === 'sit') return ['Stand up', () => { const b = g.bench; standAt(me, b[0] + Math.sin(b[2]) * .95, b[1] + Math.cos(b[2]) * .95, b[2]); g.mode = 'walk'; }];
-  const fun = wheels.action(near) || masti.action(near); if (fun) return fun;
+  const fun = story.action(near) || fair.action(near) || wheels.action(near) || masti.action(near); if (fun) return fun;
   if (g.mode !== 'walk') return null;
   if (!g.ticket && near(-14, 55.8, 2.6)) return ['Join the ticket line', () => joinLine()];
   if (!g.ticket && near(-12.4, 46.3, 2.4)) return ['Push in at the counter', () => joinLine(true)];
@@ -369,7 +373,7 @@ function action() {
   for (const k of RACKS) if (near(k.x, k.z, 2.4)) return g.item === k.kind ? ['Put the ' + k.kind + ' back', () => hold(null)] : ['Take a ' + k.kind, () => { hold(k.kind); audio.sfx('coin'); toast(k.kind === 'mat' ? 'Now go to a mat slide' : 'Now go to a tube slide, or float in a pool'); }];
   for (let i = 0; i < SHOP.length; i++) if (near(50.4, -14 - i * 8.6, 2.6)) { const [t, cost, cure] = SHOP[i]; return [`${t} ₹${cost}`, () => { if (g.money < cost) { audio.sfx('no'); return toast('Not enough money'); } g.money -= cost; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - cure); g.m.fear = Math.max(0, g.m.fear - cure); score(10, 'Nice!'); later(() => say('shop'), .5); }]; }
   for (const c of CARTS) if (near(c.x, c.z + 1.5, 1.7)) return [`${c.text} ₹${c.cost}`, () => buyCart(c)];
-  for (const l of LAND) if (near(l.x, l.z, l.r) && !g.done2.has(l.name)) return l.note ? ['Look at ' + l.name, () => { g.done2.add(l.name); toast(l.note); }] : [l.bear ? 'Dance with the bear' : 'Take a selfie at ' + l.name, () => { g.done2.add(l.name); audio.sfx('coin'); if (l.bear) { say('bear', null, true); g.bearDance = 7; friends.forEach(f => f.dancing = 7); } else { $('fade').style.background = '#fff'; $('fade').style.opacity = .9; later(() => { $('fade').style.opacity = 0; }, .1); later(() => { $('fade').style.background = '#000'; }, .6); } if (!l.bear) later(() => say('selfie', null, true), .5); score(l.bear ? 40 : 15, l.bear ? 'Bear dance!' : 'Selfie taken'); }];
+  for (const l of LAND) if (near(l.x, l.z, l.r) && !g.done2.has(l.name)) return l.note ? ['Look at ' + l.name, () => { g.done2.add(l.name); toast(l.note); }] : [l.bear ? 'Dance with the bear' : 'Take a selfie at ' + l.name, () => { g.done2.add(l.name); audio.sfx('coin'); if (!l.bear) masti.event('selfie'); if (l.bear) { say('bear', null, true); g.bearDance = 7; friends.forEach(f => f.dancing = 7); } else { $('fade').style.background = '#fff'; $('fade').style.opacity = .9; later(() => { $('fade').style.opacity = 0; }, .1); later(() => { $('fade').style.background = '#000'; }, .6); } if (!l.bear) later(() => say('selfie', null, true), .5); score(l.bear ? 40 : 15, l.bear ? 'Bear dance!' : 'Selfie taken'); }];
   for (const b of BENCHES) if (near(b[0], b[1], 1.5)) return ['Sit and rest', () => { g.mode = 'sit'; g.bench = b; g.vel.set(0, 0, 0); g.hop = false; me.pos.set(b[0], -.36, b[1]); me.yaw = me.root.rotation.y = b[2]; me.pose = 'sit'; say('sit'); }];
   return null;
 }
@@ -383,7 +387,7 @@ function setBalloons(n) { g.balloons = n; bunch.children.forEach((b, i) => { b.v
 function buyCart(c) {
   if (g.money < c.cost) { audio.sfx('no'); return toast('Not enough money'); }
   if (c.kind === 'balloon' && g.balloons >= 6) return toast('Your hands are full of balloons');
-  g.money -= c.cost; audio.sfx('coin'); c.man.talk = 2; hud(); if (Math.random() < .5) later(() => say('cart'), .4);
+  g.money -= c.cost; audio.sfx('coin'); c.man.talk = 2; hud(); masti.event('snack'); if (Math.random() < .5) later(() => say('cart'), .4);
   if (c.kind === 'balloon') { setBalloons((g.balloons || 0) + 1); return toast(g.balloons < 3 ? 'Buy more, then jump' : g.balloons < 6 ? 'You jump higher now' : 'Jump and hold Space to float!'); }
   for (const k in snack.userData) snack.userData[k].forEach(m => { m.visible = k === c.kind; }); me.b.foreR.add(snack); snack.position.set(0, -.27, .04); snack.rotation.x = Math.PI / 2; snackT = 9; me.drinkT = 1.6;
   if (c.kind !== 'golgappa') { g.m.fear = Math.max(0, g.m.fear - 25); g.m.dizzy = Math.max(0, g.m.dizzy - 15); audio.sfx('gulp'); return score(10, 'Yum!'); }
@@ -395,6 +399,7 @@ function stepSnack(dt) {
   if (g.balloons) { bunch.rotation.set(-clamp(me.speed || 0, 0, 6) * .07 + Math.sin(time * 1.7) * .04, 0, Math.cos(time * 1.3) * .05); if (g.water || g.mode === 'ride') { setBalloons(0); toast('Your balloons flew away'); } }
 }
 function press(code) {
+  if (g.mode === 'game') { if (code === 'KeyE' || code === 'Space') fair.fire(true); if (code === 'KeyJ') fair.stop(true); if (!/KeyM|KeyT|Digit/.test(code)) return; }
   if (code === 'KeyE') { const a = action(); if (a) { audio.sfx('click'); a[1](); } }
   if (code === 'Space' && g.mode === 'walk') return jump();
   if (code === 'KeyF' && g.mode === 'drive') return wheels.horn();
@@ -477,7 +482,8 @@ const eye = V(0, 0, 0), q = new THREE.Quaternion(), look = new THREE.Quaternion(
 function moveCamera(dt) {
   const diz = clamp((g.m.dizzy - 35) / 60), roll = Math.sin(time * 1.3) * diz * .16; let fov = 62;
   me.root.visible = true;
-  if (g.mode === 'ride' && !g.outside) {
+  if (g.mode === 'game') { fair.view(); fov = g.game.s.id === 'shoot' ? 50 : 58; }
+  else if (g.mode === 'ride' && !g.outside) {
     const s = g.ride.seats[0]; s.updateWorldMatrix(true, false); s.getWorldQuaternion(q);
     camera.position.copy(eye.set(0, .72, .12).applyMatrix4(s.matrixWorld)); camera.quaternion.copy(q).multiply(look.setFromEuler(eu.set(g.look.y, Math.PI + g.look.x, roll)));
     me.root.visible = false; fov = 72 + g.ride.wind * 14;
@@ -515,6 +521,7 @@ function drawMap() {
   const at = (x, z, edge) => { let a = ((x - X) * k - (z - Z) * s) * ZOOM, b = ((x - X) * s + (z - Z) * k) * ZOOM; const d = Math.hypot(a, b); if (d > 142) { if (!edge) return null; a *= 142 / d; b *= 142 / d; } return [MID + a, MID + b]; };
   mc.fillStyle = '#7f9a6a'; mc.fillRect(0, 0, 320, 320); mc.save(); mc.translate(MID, MID); mc.rotate(g.yaw); mc.scale(ZOOM / PX, ZOOM / PX); mc.drawImage(base, -MX(X), -MZ(Z)); mc.restore();
   for (const r of ALL) { const p = at(r.door.x, r.door.z); if (p) mark(mc, ...p, 9, g.done.has(r.id) ? '#2f9e4a' : '#d3222f'); }
+  const job = !g.story.m && story.target(); if (job) mark(mc, ...at(job.x, job.z, true), 12, '#d99a00', 'M');
   if (to) mark(mc, ...at(to.x, to.z, true), 13 + pulse * 2, '#d3222f', '!');
   const friend = []; for (const p of pals.values()) { p.root.getWorldPosition(want); friend.push([want.x, want.z]); mark(mc, ...at(want.x, want.z, true), 11, '#b01fd0'); }
   arrow(mc, MID, MID, 17, 0);
@@ -547,7 +554,7 @@ function step(dt) {
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); separate(); stepDrops(dt);
+  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
   animate(dt);
@@ -557,7 +564,8 @@ function step(dt) {
   stepPals(dt);
   if (g.mode !== 'ride') audio.setMusic(.32 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(g.ride?.theme ? 0 : .06); hearShow();
 }
-masti = startMasti({ g, me, friends, crowd, everyone, scene, say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
+masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
+fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
 wheels = startCarts({ g, me, friends, crowd, staff: masti.staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw });
 const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; { const s = Math.floor((g.wanted || 0) + .001); $('stars').textContent = s ? '★'.repeat(s) + '☆'.repeat(5 - s) : ''; } $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
 // Draw everything once while the ticket is printing, so nothing new has to load in the middle of play.
@@ -566,8 +574,9 @@ const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.wi
 // ---------- who you are: name and body, chosen on the ticket ----------
 const saved = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } };
 const setName = v => { const n = v.trim().slice(0, 14); NAMES.player = n || 'You'; $('who').textContent = NAMES.player; saved('name', n); };
+story = startStory({ g, me, friends, crowd, scene, spots, say, toast, score, hud, later, audio, $, saved, rides: ALL, party: t => night.party(t) }); const back = story.load();
 let hero = 0;
-const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); saved('hero', i); };
+const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); g.story.wearCrown(); saved('hero', i); };
 { // a small portrait of everyone you can be, drawn with the game's own renderer
   const set = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 3 / 4, .1, 10), key = new THREE.DirectionalLight('#fff', 4.5), size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), mine = HEROES[+saved('hero')] ? +saved('hero') : 0;
   set.environment = scene.environment; set.environmentIntensity = 1.8; set.background = new THREE.Color('#9fd0ea'); key.position.set(.6, .6, 3); set.add(key); renderer.setPixelRatio(1); renderer.setSize(120, 160, false);
@@ -628,6 +637,7 @@ const tear = () => { if (time > 0) return start(); $('ticket').classList.add('to
 const pause = () => { if (!g.on) return; bigMap(false); g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('stubsmall').textContent = 'game is paused'; $('menu').classList.remove('off'); };
 $('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Tear'; $('stubsmall').textContent = 'to enter the park';
 $('best').textContent = best ? 'Best score: ' + best : 'First visit';
+if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/10, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
 const NOTICES = ['One blue slipper, left foot only, found near the lake.', 'Hold your cap on the coaster. Yesterday’s cap is still in a tree.', 'Please use the dustbin when you feel sick. It is hungry.', 'The lemon water contains lemon. We checked twice.', 'If you jump off a ride, the park will not catch you.', 'The bear has danced since morning. Please clap.'];
 let nt = 0; const notice = () => { $('notice').textContent = NOTICES[nt++ % NOTICES.length]; }; notice(); setInterval(() => { if (!g.on) notice(); }, 6000);
 // ---------- main screen panels: open on a big screen, buttons with a sliding sheet on a small one ----------
@@ -637,7 +647,7 @@ $('menu').addEventListener('click', e => { if (e.target.closest('.shut') || !e.t
 if ($('code').value) $('mp').open = true; // came from a friend's link
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = !!document.pointerLockElement; if (was && !locked && !g.freePointer) pause(); });
 addEventListener('blur', pause);
-const turnView = (x, y) => { if (g.mode === 'ride') { g.look.x = clamp(g.look.x + x, -2, 2); g.look.y = clamp(g.look.y + y, -1.1, 1.1); } else { camYaw.t = 1.6; g.yaw += x; g.pitch = clamp(g.pitch + y, -1.1, .6); } };
+const turnView = (x, y) => { if (g.mode === 'game') fair.aimBy(x, y); else if (g.mode === 'ride') { g.look.x = clamp(g.look.x + x, -2, 2); g.look.y = clamp(g.look.y + y, -1.1, 1.1); } else { camYaw.t = 1.6; g.yaw += x; g.pitch = clamp(g.pitch + y, -1.1, .6); } };
 addEventListener('mousemove', e => {
   if (TOUCH || !g.on || !(locked || e.buttons)) return;
   turnView(-e.movementX * .0023, -e.movementY * .0023);
@@ -647,13 +657,14 @@ $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
 const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.ride.dark ? [] : [['KeyV', 'V', 'Outside view']]), ['KeyC', 'C', 'Close eyes', 1], ['KeyJ', 'J', 'Jump off']]
   : g.mode === 'queue' ? (g.slot > 0 ? [['KeyF', 'F', 'Push ahead']] : [])
+  : g.mode === 'game' ? [['KeyE', TOUCH ? '' : 'Click', fair.label()], ['KeyJ', 'J', 'Leave']]
   : g.mode === 'drive' ? [['KeyF', 'F', 'Horn'], ['ShiftLeft', 'Shift', 'Fast', 1], ['Space', 'Space', 'Brake', 1]]
   : g.mode !== 'walk' ? masti.chips(near) : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyX', 'X', 'Hold to dive', 1]] : []), ['KeyF', 'F', 'Splash'], ['KeyG', 'G', g.carry ? 'Throw' : 'Lift someone'], ...(masti.victim() ? [['KeyP', 'P', 'Pull pants']] : []), ['KeyN', 'N', 'Dance', 1]]
   : [...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';
 function setKeys() {
   const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map']]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...chips()], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
-  $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; }; return b; }));
+  $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; if (code === 'KeyE') fair.fire(false); }; return b; }));
   for (const c of ['Space', 'ShiftLeft', 'KeyC', 'KeyX', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyP', 'KeyR', 'KeyV', 'KeyJ', 'KeyB', 'KeyL', 'KeyO', 'KeyK', 'KeyY', 'KeyU', 'KeyI', 'KeyZ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
 }
 if (TOUCH) { // left thumb moves, right thumb looks
@@ -668,6 +679,7 @@ if (TOUCH) { // left thumb moves, right thumb looks
   $('pausebtn').onclick = () => pause(); $('mutebtn').onclick = () => press('KeyM');
 }
 addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
-addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
+if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); }); addEventListener('pointerup', () => fair.fire(false)); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { carts, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };

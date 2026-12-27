@@ -24,13 +24,13 @@ const ITEMS = { cig: ['Cigarette', 20], gutka: ['Gutka', 10], bottle: ['Small bo
 export const frisk = (hidden, rnd) => rnd < (hidden ? .12 : .65); // does the gate guard find it?
 export const DARES = [
   { k: 'pant', n: 1, s: 60, t: 'Pull down a friend’s pants' }, { k: 'five', n: 3, s: 80, t: 'High five 3 people' }, { k: 'tease', n: 2, s: 70, t: 'Tease 2 people' }, { k: 'dance', n: 1, s: 45, t: 'Dance in public' },
-  { k: 'smoke', n: 1, s: 90, t: 'Smoke without getting caught', need: 'cig' }, { k: 'spit', n: 2, s: 90, t: 'Spit gutka 2 times', need: 'gutka' }, { k: 'ko', n: 1, s: 90, t: 'Win a fight' }, { k: 'cart', n: 1, s: 120, t: 'Drive a battery cart' }, { k: 'fence', n: 1, s: 90, t: 'Jump or crawl over a ride fence' }, { k: 'ride', n: 1, s: 150, t: 'Finish any ride' }, { k: 'toilet', n: 1, s: 60, t: 'Hide in a toilet' }];
+  { k: 'smoke', n: 1, s: 90, t: 'Smoke without getting caught', need: 'cig' }, { k: 'spit', n: 2, s: 90, t: 'Spit gutka 2 times', need: 'gutka' }, { k: 'ko', n: 1, s: 90, t: 'Win a fight' }, { k: 'fair', n: 1, s: 150, t: 'Win at a fair game' }, { k: 'cart', n: 1, s: 120, t: 'Drive a battery cart' }, { k: 'fence', n: 1, s: 90, t: 'Jump or crawl over a ride fence' }, { k: 'ride', n: 1, s: 150, t: 'Finish any ride' }, { k: 'toilet', n: 1, s: 60, t: 'Hide in a toilet' }];
 
 export function startMasti(c) {
   const { g, me, friends, crowd, everyone, scene, say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, spawnStaff, pals } = c;
   Object.assign(g, { bag: { cig: 0, gutka: 0, bottle: 0 }, hidden: false, smoke: 0, chew: 0, crime: 0, wanted: 0, why: '', dare: null });
   const crime = (secs, why) => { if (g.crime < secs) g.crime = secs; g.why = why; };
-  const event = k => { const d = g.dare; if (d && d.k === k && ++d.done >= d.n) { g.dare = null; nextDare = 40 + Math.random() * 30; g.money += 50; audio.sfx('horn'); score(60, 'Dare done! ₹50 won,'); say('dare_win'); hud(); } };
+  const event = k => { c.onEvent(k); const d = g.dare; if (d && d.k === k && ++d.done >= d.n) { g.dare = null; nextDare = 40 + Math.random() * 30; g.money += 50; audio.sfx('horn'); score(60, 'Dare done! ₹50 won,'); say('dare_win'); hud(); } };
   let time = 0, nextDare = 45;
 
   // ---------- laughing ----------
