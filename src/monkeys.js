@@ -10,7 +10,7 @@ function model() {
   const c = new THREE.CatmullRomCurve3([[0, 0, 0], [0, .1, -.16], [0, .34, -.24], [0, .5, -.16], [0, .56, -.24]].map(p => new THREE.Vector3(...p))); g.tail = new THREE.Mesh(new THREE.TubeGeometry(c, 14, .016, 6), new THREE.MeshStandardMaterial({ color: FUR, roughness: .9 })); g.tail.position.set(0, .45, -.18); g.add(g.tail);
   g.loot = new Batch('plain').add(new THREE.ConeGeometry(.06, .09, 3), '#c98a3a', 0, 0, 0).mesh(); g.loot.position.set(0, .5, .34); g.loot.visible = false; g.add(g.loot); g.traverse(o => { o.castShadow = true; }); return g;
 }
-export function buildMonkeys(scene, spots, { g, me, clearPath, settle, holding, drop, audio, say, toast, score }) {
+export function buildMonkeys(scene, spots, { g, me, clearPath, settle, holding, drop, audio, say, toast, score, event }) {
   const all = [0, 1, 2].map(i => { const m = model(), s = spots[(spots.length * (.12 + i * .3)) | 0]; m.position.set(s.x, 0, s.z); scene.add(m); return { m, pos: m.position, to: null, wait: i, mode: 'idle', t: 0, yaw: 0 }; });
   const go = (a, x, z, v, dt) => { const dx = x - a.pos.x, dz = z - a.pos.z, d = Math.hypot(dx, dz); if (d < .1) return true; a.pos.x += dx / d * Math.min(d, v * dt); a.pos.z += dz / d * Math.min(d, v * dt); a.yaw = Math.atan2(dx, dz); a.v = v; settle(a, .2); return d < .6; };
   const near = (p, lo, hi, far) => { const l = spots.filter(n => { const d = Math.hypot(n.x - p.x, n.z - p.z); return d > lo && d < hi && (!far || Math.hypot(n.x - me.pos.x, n.z - me.pos.z) > far) && clearPath(p, n, .25); }); return l[Math.random() * l.length | 0]; };
@@ -22,7 +22,7 @@ export function buildMonkeys(scene, spots, { g, me, clearPath, settle, holding, 
         else { go(a, me.pos.x, me.pos.z, 6.4, dt); if (d < .75) { drop(); a.mode = 'run'; a.t = 14; a.to = null; a.m.loot.visible = true; audio.sfx('monkey'); g.shake = .15; g.loot = a; toast('A monkey took your snack!'); say('monkey', null, true); } }
       } else if (a.mode === 'run') {
         if (!a.to || go(a, a.to.x, a.to.z, 4.9, dt)) a.to = near(a.pos, 5, 20, d + 1) || near(a.pos, 4, 24);
-        if (d < .9 && a.t < 12.5) { a.mode = 'idle'; a.t = 25; a.m.loot.visible = false; g.money += 50; audio.sfx('monkey'); score(40, 'Caught the monkey! ₹50 tip,'); } else if (a.t < 0) { a.mode = 'eat'; a.t = 6; }
+        if (d < .9 && a.t < 12.5) { a.mode = 'idle'; a.t = 25; a.m.loot.visible = false; g.money += 50; event('monkey'); audio.sfx('monkey'); score(40, 'Caught the monkey! ₹50 tip,'); } else if (a.t < 0) { a.mode = 'eat'; a.t = 6; }
       } else if (a.mode === 'eat') { if (a.t < 0) { a.mode = 'idle'; a.t = 20; a.m.loot.visible = false; } }
       else {
         if (holding() && a.t < 0 && g.mode === 'walk' && d < 17 && clearPath(a.pos, me.pos, .2)) { a.mode = 'steal'; a.t = 7; audio.sfx('monkey'); continue; }

@@ -4,7 +4,7 @@ import { Batch, sign } from './world.js';
 import { circles } from './collide.js';
 
 const COLOURS = ['#ff2f92', '#ffd21a', '#2fd35c', '#2f8cff', '#ff7a1a', '#b14cff'], N = 150, HOLD = 'pichkari', white = new THREE.Color('#fff');
-export function buildHoli(scene, at, { g, me, keys, hold, crowd, friends, staff, chase, audio, say, toast, score, heat, blocked }) {
+export function buildHoli(scene, at, { g, me, keys, hold, crowd, friends, staff, chase, audio, say, toast, score, heat, blocked, event }) {
   const t = new Batch('metal').cyl('#1c5fc0', .62, .5, .62, at.x, .31, at.z, 24).cyl('#ff2f92', .56, .56, .02, at.x, .6, at.z, 24); COLOURS.forEach((c, i) => t.beam(c, [at.x + Math.cos(i) * .3, .55, at.z + Math.sin(i) * .3], [at.x + Math.cos(i) * .5, 1.15, at.z + Math.sin(i) * .5], .045));
   for (const s of [-.9, .9]) t.cyl('#e9eef2', .035, .035, 2.3, at.x + s, 1.15, at.z - .5); const board = sign(['HOLI HAI!'], 2, .5, '#ff2f92', '#fff', at.x, 2.2, at.z - .45), rear = sign(['HOLI HAI!'], 2, .5, '#ff2f92', '#fff', at.x, 2.2, at.z - .55); rear.rotation.y = Math.PI; scene.add(t.mesh(), board, rear);
   circles.push({ x: at.x, z: at.z, r: .68, rz: .68, h: 1.2 });
@@ -15,7 +15,7 @@ export function buildHoli(scene, at, { g, me, keys, hold, crowd, friends, staff,
   function paint(p, c) { const m = p.mesh; if (!p.pant && p.dyed !== m) m.material = m.material.clone(); const k = m.material; if (p.dyed !== m) p.clean = [k.emissiveMap, k.emissive.clone(), k.emissiveIntensity]; p.dyed = m; k.color.set(c).lerp(white, .42); k.emissiveMap = null; k.emissive.set(c); k.emissiveIntensity = .11; k.needsUpdate = true; p.dye = 45; on.add(p); }
   function wash(p) { const k = p.mesh.material; k.color.copy(white); [k.emissiveMap, k.emissive, k.emissiveIntensity] = p.clean; k.needsUpdate = true; p.dyed = null; p.dye = 0; on.delete(p); }
   function hit(p, c) {
-    const fresh = !(p.dye > 38); paint(p, c); p.reel = Math.max(p.reel || 0, .25); if (!fresh) return; painted++; g.holi = painted; score(10, painted % 10 ? 'Holi hai!' : `${painted} people coloured!`);
+    const fresh = !(p.dye > 38); paint(p, c); p.reel = Math.max(p.reel || 0, .25); if (!fresh) return; painted++; event('holi'); g.holi = painted; score(10, painted % 10 ? 'Holi hai!' : `${painted} people coloured!`);
     if (!(painted % 10)) { g.money += 200; audio.sfx('win'); toast('10 people coloured! ₹200'); } if (staff.includes(p)) { heat(1); chase(p); } else say('holi', friends.includes(p) ? p.who : null, painted === 1);
   }
   return {

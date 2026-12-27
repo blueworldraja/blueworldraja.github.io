@@ -595,9 +595,9 @@ masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story
 fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
 buildAds(scene);
 const HOLI_AT = spots.filter(s => ![0, 1, 2, 3, 4, 5, 6, 7].some(i => blocked(s.x + Math.cos(i * .785) * 1.7, s.z + Math.sin(i * .785) * 1.7, .3)) && s.x > 3).sort((a, b) => Math.hypot(a.x - 9, a.z - 20) - Math.hypot(b.x - 9, b.z - 20))[0]; spots.splice(spots.indexOf(HOLI_AT), 1);
-const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staff: masti.staff, chase: p => masti.chase(p), audio, say, toast, score, heat: n => masti.heat(n), blocked });
+const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staff: masti.staff, chase: p => masti.chase(p), audio, say, toast, score, heat: n => masti.heat(n), blocked, event: k => masti.event(k) });
 const drone = buildDrone(scene, { g, me, heat: n => masti.heat(n), audio, toast });
-const monkeys = buildMonkeys(scene, spots, { g, me, clearPath, settle, holding: () => snackT > 0, drop: () => { snackT = 0; snack.removeFromParent(); }, audio, say, toast, score, crowd });
+const monkeys = buildMonkeys(scene, spots, { g, me, clearPath, settle, holding: () => snackT > 0, drop: () => { snackT = 0; snack.removeFromParent(); }, audio, say, toast, score, event: k => masti.event(k), crowd });
 wheels = startCarts({ g, me, friends, crowd, staff: masti.staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw });
 const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; { const s = Math.floor((g.wanted || 0) + .001); $('stars').textContent = s ? '★'.repeat(s) + '☆'.repeat(5 - s) : ''; } $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
 // Draw everything once while the ticket is printing, so nothing new has to load in the middle of play.

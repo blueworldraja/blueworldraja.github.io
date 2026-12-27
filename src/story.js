@@ -16,6 +16,8 @@ export const MISSIONS = [
   { name: 'Asli pehelwan', from: [-30, -30], pay: 400, steps: [{ t: 'Win fights (Y, U, I)', ev: 'ko', n: 2 }] },
   { name: 'Catch me', from: [-14, -72], pay: 500, steps: [{ t: 'Make trouble until you have 2 stars', test: g => g.wanted >= 2 }, { t: 'Get away! Lose every star', test: g => g.wanted <= 0 }] },
   { name: 'Heart of steel', from: [-40, -88], pay: 500, steps: [{ t: 'Finish the ROLLER COASTER', ev: 'ride:coaster', n: 1 }, { t: 'Finish the FREE FALL', ev: 'ride:freefall', n: 1 }] },
+  { name: 'Holi hai', from: [2, 18], pay: 500, steps: [{ t: 'Take a pichkari from the Holi tub', test: g => g.item === 'pichkari' }, { t: 'Colour people (hold G)', ev: 'holi', n: 6, secs: 150 }] },
+  { name: 'Monkey business', from: [-10, -14], pay: 600, steps: [{ t: 'Buy a snack and wait for a monkey', test: g => g.loot?.mode === 'run' }, { t: 'Catch the monkey before it eats!', ev: 'monkey', n: 1, secs: 14 }] },
   { name: 'Blue World Ka Raja', from: [0, 10], pay: 2000, steps: [{ t: 'Get into a battery cart', test: g => g.mode === 'drive' }, { t: 'Drive to the castle', at: [20, -58], r: 7, cart: true, secs: 35 }, { t: 'Dance for your people (N)', ev: 'dance', n: 1 }] },
 ];
 
@@ -34,7 +36,7 @@ export function startStory({ g, me, friends, crowd, scene, spots, say, toast, sc
   function next() {
     if (++s.k < s.m.steps.length) { audio.sfx('coin'); enter(); return toast(step().t); }
     const m = s.m; s.m = null; s.job = null; s.rest = 6; g.money += m.pay; audio.sfx('win'); score(Math.round(m.pay / 2), 'Mission done!'); big('Mission passed!', `₹${m.pay} earned`); friends.forEach(f => { f.dancing = 4; }); later(() => say('mission_win', null, true), 1);
-    if (s.i < MISSIONS.length && ++s.i === MISSIONS.length) { s.wearCrown(); party(20); crowd.forEach(p => { if (p.pos.distanceTo(me.pos) < 30) { p.goal = null; p.wait = 15; p.dancing = 15; } }); later(() => { big(`${$('who').textContent === 'You' ? 'You are' : $('who').textContent + ' is'} Blue World ${me.look.woman ? 'Ki Rani' : 'Ka Raja'}!`, 'All 10 missions done. Parcel jobs are open'); say('win', null, true); }, 4); } hud(); save();
+    if (s.i < MISSIONS.length && ++s.i === MISSIONS.length) { s.wearCrown(); party(20); crowd.forEach(p => { if (p.pos.distanceTo(me.pos) < 30) { p.goal = null; p.wait = 15; p.dancing = 15; } }); later(() => { big(`${$('who').textContent === 'You' ? 'You are' : $('who').textContent + ' is'} Blue World ${me.look.woman ? 'Ki Rani' : 'Ka Raja'}!`, 'All missions done. Parcel jobs are open'); say('win', null, true); }, 4); } hud(); save();
   }
   function fail(why) { s.m = null; s.rest = 5; audio.sfx('fail'); big('Mission failed', why, true); later(() => say('mission_fail', null, true), 1); hud(); }
   // no fixed place: point the map at the nearest thing that will do
