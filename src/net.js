@@ -4,7 +4,7 @@
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'bluwrld-knp-', MAX = 3;
 const random = n => Array.from(crypto.getRandomValues(new Uint32Array(n)), v => LETTERS[v % LETTERS.length]).join('');
 export const cleanCode = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
-const POSES = ['idle', 'walk', 'sit', 'scream', 'dance', 'vomit', 'fall', 'swim', 'fly', 'lift'];
+const POSES = ['idle', 'walk', 'sit', 'scream', 'dance', 'vomit', 'fall', 'swim', 'fly', 'lift', 'pull', 'shock', 'cover', 'laugh', 'murga', 'jump', 'duck'];
 // Messages come from someone else's computer: keep only known fields with sane values, else drop the message.
 export function cleanMessage(m, heroes) {
   if (!m || typeof m !== 'object') return null;

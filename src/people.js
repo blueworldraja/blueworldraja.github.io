@@ -27,6 +27,21 @@ export async function loadPeople(progress) {
   }));
 }
 
+// The colour a body is painted at the spot nearest to (x, y, z) in its rest pose.
+const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d', { willReadFrequently: true });
+function tint(model, map, ...spots) {
+  const { position: p, uv } = model.lods[1].attributes; cx.clearRect(0, 0, 128, 128); cx.drawImage(map.image, 0, 0, 128, 128);
+  return spots.map(([x, y, z]) => { let best = 9, at = 0; for (let i = 0; i < p.count; i++) { const d = Math.hypot(p.getX(i) - x, p.getY(i) - y, p.getZ(i) - z); if (d < best) { best = d; at = i; } } const [r, g, b] = cx.getImageData(Math.min(127, uv.getX(at) * 128 | 0), Math.min(127, (map.flipY ? 1 - uv.getY(at) : uv.getY(at)) * 128 | 0), 1, 1).data; return new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace); });
+}
+// Loose trousers: one cloth tube per leg and one round the seat, re-shaped every frame between the falling waistband and the hem.
+const SEG = 18, ROWS = 14, P = [0, 1, 2].map(() => new THREE.Vector3()), O = new THREE.Vector3();
+function looseCloth(p) {
+  const g = new THREE.BufferGeometry(), pos = new Float32Array(3 * ROWS * (SEG + 1) * 3), ix = [];
+  for (let t = 0; t < 3; t++) for (let r = 0; r < ROWS - 1; r++) for (let s = 0; s < SEG; s++) { const a = (t * ROWS + r) * (SEG + 1) + s, b = a + SEG + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(ix);
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: p.cloth, roughness: .95, side: THREE.DoubleSide })); m.castShadow = true; m.frustumCulled = false; p.root.add(m); return m;
+}
+const clamp01 = v => Math.min(1, Math.max(0, v));
 export class Person {
   constructor(look) {
     this.root = new THREE.Group(); this.phase = Math.random() * 6; this.pose = 'idle'; this.speed = 0;
@@ -51,21 +66,35 @@ export class Person {
   // Prank: trousers drop to the ankles and heart-print boxers stay on. Painted in the shader, so no second model.
   shorts() {
     const m = this.mesh.material = this.mesh.material.clone(), u = this.pant = { value: 0 }, j = this.model.joints, hip = j[0].y;
+    const [cloth, shin, skin] = tint(this.model, m.map, [j[7].x * 1.3, hip * .74, .09], [j[8].x, j[8].y * .55, .07], [.045, j[2].y + .05, .1]);
+    this.cloth = cloth; const far = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b), bare = far(shin, skin) < far(shin, cloth); this.hem = bare ? j[8].y - .02 : .1; if (bare) skin.copy(shin); this.loose?.removeFromParent(); this.loose = null; // short trousers end at the knee
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uPant: u });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying float vLow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vLow = 0.; for (int i = 0; i < 4; i++) { float b = skinIndex[i]; if (b < .5 || b > 6.5) vLow += skinWeight[i]; }');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPant; varying vec3 vAt; varying float vLow;').replace('#include <map_fragment>', `#include <map_fragment>
-        if (uPant > .5 && vLow > .5 && vAt.y > .26 && vAt.y < ${(hip + .1).toFixed(3)}) {
+      Object.assign(s.uniforms, { uPant: u, uSkin: { value: skin } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPant; varying vec3 vAt; varying float vLow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vLow = 0.; for (int i = 0; i < 4; i++) { float b = skinIndex[i]; if (b < .5 || b > 6.5) vLow += skinWeight[i]; }');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPant; uniform vec3 uSkin; varying vec3 vAt; varying float vLow;').replace('#include <map_fragment>', `#include <map_fragment>
+        if (uPant > .01 && vLow > .5 && vAt.y > mix(${(hip + .1).toFixed(3)}, .27, uPant) && vAt.y < ${(hip + .1).toFixed(3)}) {
           vec2 h = fract(vec2(atan(vAt.x, vAt.z) * 2., vAt.y * 11.)) - .5; h.y += .1; float a = h.x * h.x * 5. + pow(h.y * 2.2 - sqrt(abs(h.x)) * .9, 2.);
-          diffuseColor.rgb = vAt.y > ${(hip * .66).toFixed(3)} ? (a < .28 ? vec3(.75, .02, .05) : vec3(.95, .93, .88)) : vec3(.36, .19, .11);
+          diffuseColor.rgb = vAt.y > ${(hip * .66).toFixed(3)} ? (a < .28 ? vec3(.75, .02, .05) : vec3(.95, .93, .88)) : uSkin;
         }`);
     };
   }
+  drape() { // called after the bones have moved
+    const u = this.pant?.value || 0; if (u < .02) { if (this.loose) this.loose.visible = false; return; }
+    const m = (this.loose ??= looseCloth(this)), b = this.b, j = this.model.joints, a = m.geometry.attributes.position, wide = this.mesh.scale.x, hip = j[7].y, knee = j[8].y, top = j[0].y + .1, band = top + (.27 - top) * u, hem = Math.min(this.hem, band - .17), squash = clamp01(1 - (band - hem) / (top - this.hem)); m.visible = true;
+    this.root.updateWorldMatrix(true, true); const leg = [[b.legL, b.shinL], [b.legR, b.shinR]].map(([t, s]) => { const q = [t.getWorldPosition(new THREE.Vector3()), s.getWorldPosition(new THREE.Vector3()), s.localToWorld(new THREE.Vector3(0, .07 - knee, 0))]; q.forEach(v => this.root.worldToLocal(v)); return q; });
+    const along = ([h, k, f], y, out) => y > knee ? out.lerpVectors(h, k, (hip - y) / (hip - knee)) : out.lerpVectors(k, f, (knee - y) / (knee - .07));
+    const row = (t, r, c, rx, rz, f) => { for (let s = 0; s <= SEG; s++) { const q = s / SEG * Math.PI * 2, w = 1 + f * (.5 * Math.sin(q * 3 + r * 1.9 + t) + .4 * Math.sin(q * 5 - r * 2.7)); a.setXYZ((t * ROWS + r) * (SEG + 1) + s, c.x + Math.cos(q) * rx * w, Math.max(.02, c.y + Math.sin(q * 2 + r * 1.3) * .022 * f * 4), c.z + Math.sin(q) * rz * w); } };
+    for (let t = 0; t < 2; t++) for (let r = 0; r < ROWS; r++) { const y = band - .06 + (hem - band + .06) * r / (ROWS - 1), R = (y > knee ? .085 + .03 * clamp01((y - knee) / (hip - knee)) : .068) * wide + squash * (.028 + .022 * (r % 2)); row(t, r, along(leg[t], y, P[0]), R, R * 1.08, squash * .22); }
+    for (let r = 0; r < ROWS; r++) { const y = band - .16 * r / (ROWS - 1); along(leg[0], y, P[0]); along(leg[1], y, P[1]); O.addVectors(P[0], P[1]).multiplyScalar(.5); const half = Math.hypot(P[0].x - P[1].x, P[0].z - P[1].z) / 2; row(2, r, O, half + (.1 + .012 * (r % 2) * squash) * wide, (.125 + .02 * squash) * wide + Math.abs(P[0].z - P[1].z) * .4, .05 + squash * .13); }
+    a.needsUpdate = true; m.geometry.computeVertexNormals();
+  }
   detail(near) { this.mesh.geometry = this.model.lods[near ? 0 : 1]; }
   get pos() { return this.root.position; }
-  update(dt, time) {
+  update(dt, time) { this.move(dt, time); this.drape(); }
+  move(dt, time) {
     const b = this.b, k = 1 - Math.exp(-dt * 12), t = time + this.phase;
-    const to = (bone, x, z = 0) => { bone.rotation.x += (x - bone.rotation.x) * k; bone.rotation.z += (z - bone.rotation.z) * k; };
+    const busy = this.smoking || this.drinkT > 0; // the right hand holds something
+    const to = (bone, x, z = 0, own) => { if (busy && !own && (bone === b.armR || bone === b.foreR)) return; bone.rotation.x += (x - bone.rotation.x) * k; bone.rotation.z += (z - bone.rotation.z) * k; };
     const lift = y => { b.hips.position.y += (y * this.tall - b.hips.position.y) * k; };
     let lean = 0;
     if (this.pose === 'walk') {
@@ -97,6 +126,20 @@ export class Person {
     } else if (this.pose === 'fly' || this.pose === 'lift') {
       const s = Math.sin(t * 14), up = this.pose === 'lift'; if (!up) lean = -1.4;
       for (const [x, k] of [[b.legL, 1], [b.legR, -1]]) to(x, up ? 0 : s * .7 * k); to(b.shinL, up ? 0 : .5); to(b.shinR, up ? 0 : .5); to(b.armL, up ? -2.7 : -1.5 + s, up ? .15 : .9); to(b.armR, up ? -2.7 : -1.5 - s, up ? -.15 : -.9); to(b.foreL, -.2); to(b.foreR, -.2); to(b.spine, 0); to(b.head, 0); lift(.92);
+    } else if (this.pose === 'pull') { // bent down, dragging a waistband to the floor
+      const a = this.act || 0; to(b.spine, .75 + a * .45); to(b.head, -.35); to(b.legL, -1.1, .12); to(b.legR, -.75, -.12); to(b.shinL, 1.5); to(b.shinR, 1.45); to(b.armL, -1.35 + a * .5, .05); to(b.armR, -1.35 + a * .5, -.05); to(b.foreL, -.35); to(b.foreR, -.35); lift(.66 - a * .14);
+    } else if (this.pose === 'shock') {
+      const s = Math.sin(t * 26) * .08; to(b.armL, -2.3 + s, .75); to(b.armR, -2.3 - s, -.75); to(b.foreL, -.5); to(b.foreR, -.5); to(b.legL, -.12, .14); to(b.legR, -.12, -.14); to(b.shinL, .2); to(b.shinR, .2); to(b.spine, -.12); to(b.head, .5); lift(.9);
+    } else if (this.pose === 'cover') { // knees together, hands in front, hopping when moving
+      const h = this.hop ? Math.abs(Math.sin(t * 8)) : 0; to(b.legL, -.42, -.07); to(b.legR, -.42, .07); to(b.shinL, .75); to(b.shinR, .75); to(b.armL, -.5, -.3); to(b.armR, -.5, .3); to(b.foreL, -.55, -.35); to(b.foreR, -.55, .35); to(b.spine, .38); to(b.head, -.1, Math.sin(t * 4) * .12); lift(.84 + h * .12);
+    } else if (this.pose === 'laugh') {
+      const s = Math.sin(t * 15), r = Math.sin(t * 1.7) * .5 + .5; to(b.spine, .1 + r * .45 + s * .05); to(b.head, -.35 + r * .3 + s * .06); to(b.armL, -.55, -.25); to(b.foreL, -1.5, -.3); to(b.armR, -1.35 - s * .05, -.05); to(b.foreR, -.12); to(b.legL, -.15, .08); to(b.legR, -.15, -.08); to(b.shinL, .3); to(b.shinR, .3); lift(.89 + s * .008);
+    } else if (this.pose === 'jump') { // knees up, arms out
+      to(b.legL, -1.25, .1); to(b.legR, -.75, -.1); to(b.shinL, 1.5); to(b.shinR, 1.35); to(b.armL, -.7, .8); to(b.armR, -.7, -.8); to(b.foreL, -.6); to(b.foreR, -.6); to(b.spine, .2); lift(.98);
+    } else if (this.pose === 'duck') { // bent low, still able to creep forward
+      const s = Math.sin(t * 7) * Math.min(1, this.speed || 0); to(b.spine, 1.05); to(b.head, -.75); to(b.legL, -1.35 + s * .4, .12); to(b.legR, -1.35 - s * .4, -.12); to(b.shinL, 1.75 - s * .2); to(b.shinR, 1.75 + s * .2); to(b.armL, -.9 - s * .3, .1); to(b.armR, -.9 + s * .3, -.1); to(b.foreL, -.5); to(b.foreR, -.5); lift(.52);
+    } else if (this.pose === 'murga') { // the school punishment: bent double, holding the ears, bobbing
+      const s = Math.sin(t * 5); to(b.spine, 1.55); to(b.head, .5); to(b.legL, -1 - s * .12, .2); to(b.legR, -1 - s * .12, -.2); to(b.shinL, 1.35 + s * .2); to(b.shinR, 1.35 + s * .2); to(b.armL, -.5, .12); to(b.armR, -.5, -.12); to(b.foreL, -1.5, -.2); to(b.foreR, -1.5, .2); lift(.66 + s * .05);
     } else if (this.pose === 'fall') {
       lean = -1.5;
       to(b.legL, -.5, .2); to(b.legR, -.1, -.25); to(b.shinL, .8); to(b.shinR, .2); to(b.armL, -.3, 1.2); to(b.armR, -.3, -1.2); to(b.foreL, -.3); to(b.foreR, -.3); to(b.spine, 0); to(b.head, 0);
@@ -106,6 +149,9 @@ export class Person {
       to(b.armL, this.talk > 0 ? -.8 + Math.sin(t * 7) * .35 : .04, .1); to(b.armR, .04, -.1); to(b.foreL, this.talk > 0 ? -1 : -.15); to(b.foreR, -.15);
       to(b.spine, s * .02, Math.sin(t * .5) * .03); to(b.head, s * .05); lift(.92);
     }
+    if (this.smoking) { const d = clamp01(Math.sin(t * 2.6) * 2); to(b.armR, -.35 - d * .75, -.1 + d * .22, 1); to(b.foreR, -.9 - d * 1.35, d * .25, 1); }
+    if (this.drinkT > 0) { to(b.armR, -1.5, .15, 1); to(b.foreR, -1.75, .2, 1); to(b.head, -.5); }
+    if (this.spitT > 0) { to(b.head, .35); to(b.spine, .22); }
     this.talk = Math.max(0, (this.talk || 0) - dt);
     this.mesh.rotation.x += (lean - this.mesh.rotation.x) * (1 - Math.exp(-dt * 7));
     this.mesh.position.y = this.mesh.rotation.x < -.1 ? .16 * -this.mesh.rotation.x : 0;

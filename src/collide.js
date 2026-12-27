@@ -3,29 +3,39 @@ export const boxes = [], circles = [];
 export const box = (x0, z0, x1, z1, h = 3) => { const b = { x0, z0, x1, z1, h }; boxes.push(b); return b; };
 export const circle = (x, z, r, h = 3, rz = r) => circles.push({ x, z, r, h, rz });
 
-export function pushOut(p, r) {
-  for (let pass = 0; pass < 2; pass++) {
+// A rim is a round fence you can walk about in: rim = half its thickness, gap = half the width of the way in, on the +z side.
+// `low` things can be jumped over or crawled under: pass = true lets p through.
+export const rim = (x, z, r, gap, half = .1, rz = r, h = 1.1) => { const c = { x, z, r, rz, h, rim: half, gap, low: h < 1.3 }; circles.push(c); return c; };
+export const rail = (x0, z0, x1, z1) => { const b = box(x0, z0, x1, z1, 1.2); b.low = true; return b; };
+const inRim = (c, x, z, r) => { const dx = x - c.x, dz = z - c.z; if (dz > 0 && Math.abs(dx) < c.gap - r) return 0; const d = Math.hypot(dx / c.r, dz / c.rz) || .001, w = (c.rim + r) / Math.min(c.r, c.rz); return Math.abs(d - 1) < w ? (d < 1 ? 1 - w : 1 + w) / d : 0; };
+const inDoor = (c, x, z) => c.door && x > c.door[0] && x < c.door[2] && z > c.door[1] && z < c.door[3];
+
+export function pushOut(p, r, pass) {
+  for (let turn = 0; turn < 2; turn++) {
     for (const b of boxes) {
+      if (pass && b.low) continue;
       const l = p.x - b.x0 + r, R = b.x1 + r - p.x, n = p.z - b.z0 + r, f = b.z1 + r - p.z;
       if (l <= 0 || R <= 0 || n <= 0 || f <= 0) continue;
       const m = Math.min(l, R, n, f);
       if (m === l) p.x = b.x0 - r; else if (m === R) p.x = b.x1 + r; else if (m === n) p.z = b.z0 - r; else p.z = b.z1 + r;
     }
     for (const c of circles) {
+      if (pass && c.low || inDoor(c, p.x, p.z)) continue;
+      if (c.rim) { const k = inRim(c, p.x, p.z, r); if (k) { p.x = c.x + (p.x - c.x) * k; p.z = c.z + (p.z - c.z) * k; } continue; }
       const dx = p.x - c.x || .001, dz = p.z - c.z, d = Math.hypot(dx / (c.r + r), dz / (c.rz + r));
       if (d < 1) { p.x = c.x + dx / d; p.z = c.z + dz / d; }
     }
   }
 }
-export function blocked(x, z, r = .4, y = 0, thin = 0) {
-  for (const b of boxes) if (y < b.h && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
-  for (const c of circles) if (y < c.h && c.r >= thin && Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1) return true;
+export function blocked(x, z, r = .4, y = 0, thin = 0, pass) {
+  for (const b of boxes) if (y < b.h && !(pass && b.low) && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
+  for (const c of circles) if (y < c.h && c.r >= thin && !(pass && c.low) && !inDoor(c, x, z) && (c.rim ? inRim(c, x, z, r) : Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1)) return true;
   return false;
 }
 // Keep p out of everything solid. If it is squeezed into a corner, go back to its last good spot, or else to the nearest free one.
 export function settle(p, r = .33) {
-  const at = p.pos; pushOut(at, r);
-  if (blocked(at.x, at.z, r - .05)) {
+  const at = p.pos; pushOut(at, r, p.pass);
+  if (blocked(at.x, at.z, r - .05, 0, 0, p.pass)) {
     if (p.ok && Math.hypot(p.ok.x - at.x, p.ok.z - at.z) < 1.5) { at.x = p.ok.x; at.z = p.ok.z; return; }
     search: for (let d = .4; d < 8; d += .4) for (let a = 0; a < 6.28; a += .4) { const x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d; if (!blocked(x, z, r)) { at.x = x; at.z = z; break search; } }
   }

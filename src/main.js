@@ -5,8 +5,9 @@ import { buildMore, ZONES, LAND, RACKS } from './more.js';
 import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
 import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
+import { buildMasti, startMasti, PAAN } from './masti.js';
 import { connect, cleanCode } from './net.js';
-import { box, boxes, circles, pushOut, settle, blocked, clearPath, camReach } from './collide.js';
+import { box, rail, boxes, circles, pushOut, settle, blocked, clearPath, camReach } from './collide.js';
 import { newMeters, stepMeters, dizzyLevel, cutLine, clamp } from './state.js';
 import * as audio from './audio.js';
 
@@ -24,9 +25,10 @@ addEventListener('resize', resize); resize();
 { const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
 await loadPeople(k => { $('stub').style.setProperty('--load', k); });
 const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
+buildMasti(scene);
 const weather = buildWeather(scene, sun, TOUCH); let raining = false, skyTime;
 const ALL = [...rides, ...ZONES]; // everything that counts as visited
-const gateBar = box(-4.9, 39.7, 4.9, 40.3, 1.2);
+const gateBar = rail(-4.9, 39.7, 4.9, 40.3);
 const bar = new THREE.Mesh(new THREE.BoxGeometry(9.8, .14, .14), new THREE.MeshStandardMaterial({ color: '#e2374f' })); bar.position.set(0, 1.05, 40); scene.add(bar);
 
 // ---------- people ----------
@@ -38,6 +40,7 @@ const friends = ['golu', 'pintu', 'lala', 'bablu'].map((n, i) => { const f = spa
 const guard = spawn(LOOKS.guard, 4.2, 41.6, 0, 'guard'); circles.push({ x: 4.2, z: 41.6, r: .3, rz: .3, h: 1.8 });
 spawn(LOOKS.clerk, -14, 45.02, 0, 'clerk').pos.z = 44.2; spawn(LOOKS.nimbu, STALL.x, STALL.z - 1.35, 0, 'nimbu'); circles.push({ x: STALL.x, z: STALL.z - 1.35, r: .3, rz: .3, h: 1.8 });
 
+{ const u = CROWD.findIndex(c => c.kind === 'uncle'), p = spawn(CROWD[u], PAAN.x, PAAN.z - 1.3, 0, 'paan'); p.who = 'paan'; circles.push({ x: PAAN.x, z: PAAN.z - 1.3, r: .3, rz: .3, h: 1.8 }); }
 const slotZ = i => 46.2 + i * .98, SLOTS = 7;
 const queue = Array.from({ length: SLOTS }, (_, i) => { const p = spawn(CROWD[(i * 3 + 5) % CROWD.length], -14, slotZ(i), Math.PI); p.route = []; return p; });
 
@@ -58,11 +61,12 @@ const sitOn = (p, s) => { s.add(p.root); p.root.position.set(0, -.92, 0); p.root
 const standAt = (p, x, z, yaw) => { scene.add(p.root); p.pos.set(x, 0, z); p.yaw = yaw; p.root.rotation.y = yaw; p.pose = 'idle'; p.root.visible = true; };
 
 // ---------- game state ----------
-const g = { on: false, mode: 'walk', money: 1500, points: 0, ticket: false, inside: false, done: new Set(), slot: -1, ride: null, m: newMeters(), yaw: 0, pitch: -.12, look: { x: 0, y: 0 }, outside: false, vel: V(0, 0, 0), dist: 4.2, up: 0, busy: false, down: 0, sick: 0, vomitIn: 0, fainted: false, won: false, done2: new Set(), water: null, under: 0, air: 1, carry: null };
+const g = { on: false, mode: 'walk', money: 1500, points: 0, ticket: false, inside: false, done: new Set(), slot: -1, ride: null, m: newMeters(), yaw: 0, pitch: -.12, look: { x: 0, y: 0 }, outside: false, vel: V(0, 0, 0), dist: 4.2, eye: 1.6, up: 0, busy: false, down: 0, sick: 0, vomitIn: 0, fainted: false, won: false, done2: new Set(), water: null, under: 0, air: 1, carry: null };
 const stick = { x: 0, y: 0, on: false }, keys = {}, trail = [];
 
+let masti = null;
 const recent = []; let talking = false; const waiting = [];
-const NAMES = { golu: 'Golu', pintu: 'Pintu', lala: 'Lala', bablu: 'Bablu', guard: 'Guard', clerk: 'Ticket wala', nimbu: 'Nimbu wala', uncle: 'Chacha', aunty: 'Aunty', ladka: 'Launda', player: 'Tum' };
+const NAMES = { golu: 'Golu', pintu: 'Pintu', lala: 'Lala', bablu: 'Bablu', guard: 'Guard', clerk: 'Ticket wala', nimbu: 'Nimbu wala', paan: 'Paan wala', uncle: 'Chacha', aunty: 'Aunty', ladka: 'Launda', player: 'Tum' };
 function say(trigger, who, now) {
   let c = LINES[trigger].filter(l => (!who || l.who === who) && ($('spice').checked || !l.spice));
   c = c.filter(l => !recent.includes(l)).length ? c.filter(l => !recent.includes(l)) : c;
@@ -86,7 +90,7 @@ const score = (n, why) => { g.points = Math.max(0, g.points + n); if (g.points >
 const goal = () => !g.ticket ? { x: -14, z: 56 } : !g.inside ? { x: 0, z: 41 } : ALL.filter(r => !g.done.has(r.id)).map(r => ({ x: r.door.x, z: r.door.z, name: r.name, d: r.door.distanceToSquared(me.pos) })).sort((a, b) => a.d - b.d)[0];
 function hud() {
   $('money').textContent = '₹' + g.money; $('points').textContent = 'Points ' + g.points;
-  const next = goal(), list = [['Buy a ticket', g.ticket], ['Show it at the gate', g.inside], [`Rides and pools: ${g.done.size} of ${ALL.length}`, g.done.size === ALL.length]]; if (g.inside && next) list.push(['Next: ' + next.name, false]);
+  const next = goal(), list = [['Buy a ticket', g.ticket], ['Show it at the gate', g.inside], [`Rides and pools: ${g.done.size} of ${ALL.length}`, g.done.size === ALL.length]]; if (g.inside && next) list.push(['Next: ' + next.name, false]); if (g.dare) list.push([`Dare: ${g.dare.t}${g.dare.n > 1 ? ` ${g.dare.done}/${g.dare.n}` : ''} (${Math.max(0, Math.ceil(g.dare.left))} s)`, false]); $('pocket').textContent = masti?.pocket() ? 'Pocket: ' + masti.pocket() + (g.hidden ? ' (in socks)' : '') : '';
   $('tasks').replaceChildren(...list.map(([t, ok]) => { const li = document.createElement('li'); li.textContent = (ok ? '✓ ' : '○ ') + t; li.className = ok ? 'ok' : ''; return li; }));
 }
 const later = (f, s) => { timers.push({ f, s }); }, timers = []; // game time, so pause works
@@ -128,7 +132,7 @@ function walkTo(p, t, speed, dt, face) {
 }
 const followRoute = (p, speed, dt) => { const t = p.route[0]; if (t && (walkTo(p, t, speed, dt) || Math.hypot(t.x - p.pos.x, t.z - p.pos.z) < .5)) p.route.shift(); }; // close is enough, someone may stand on the spot
 function stroll(p, dt) {
-  if (p.held) return;
+  if (p.held || p.scene) return;
   if (p.stun > 0) { p.stun -= dt; p.pose = 'fall'; return; }
   if (!p.home && p.pos.distanceToSquared(me.pos) > 6400 && g.mode === 'walk') { const c = spots.filter(n => { const d = Math.hypot(n.x - me.pos.x, n.z - me.pos.z); return d > 45 && d < 70 && (n.x - me.pos.x) * Math.sin(g.yaw) + (n.z - me.pos.z) * Math.cos(g.yaw) > 0; }); if (c.length) { const n = pick(c); p.pos.set(n.x, 0, n.z); p.goal = null; } } // the crowd follows you round the big park, and arrives behind your back
   if (p.goal) {
@@ -142,9 +146,9 @@ function stroll(p, dt) {
   p.dancing = Math.max(0, (p.dancing || 0) - dt);
 }
 let bumpT = 0;
-const STILL = new Set([guard, ...everyone.filter(p => p.name === 'clerk' || p.name === 'nimbu')]);
+const STILL = new Set([guard, ...everyone.filter(p => p.name === 'clerk' || p.name === 'nimbu' || p.name === 'paan')]);
 function separate() { // people never stand inside each other
-  const a = [...everyone, ...pals.values()].filter(p => p.root.parent === scene && !p.held && !p.fly && !(p === me && /air|dead|wait/.test(g.mode)));
+  const a = [...everyone, ...pals.values()].filter(p => p.root.parent === scene && !p.held && !p.fly && !(p === me && /air|dead|wait|hide/.test(g.mode)));
   const still = a.map(p => STILL.has(p) || !!p.net || queue.includes(p) || p === me && g.mode !== 'walk');
   for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
     const p = a[i], q = a[j]; if (still[i] && still[j]) continue;
@@ -160,22 +164,42 @@ function moveMe(dt) {
   if (g.down > 0) { g.down -= dt; me.pose = 'fall'; g.vel.set(0, 0, 0); return; }
   if (g.sick > 0) { g.sick -= dt; me.pose = 'vomit'; g.vel.set(0, 0, 0); return; }
   let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-  const n = Math.hypot(f, s) || 1, run = keys.ShiftLeft || keys.ShiftRight, top = run ? 5.6 : 2.9, diz = clamp((g.m.dizzy - 40) / 50);
+  const fl = floorAt(me.pos.x, me.pos.z, me.pos.y), duck = me.duck = !!keys.KeyC && !g.hop && !g.water && !g.carry;
+  if (!g.hop && me.pos.y - fl > .9) { g.hop = true; g.vy = 0; g.top = me.pos.y; }
+  if (g.hop) { g.vy -= 13 * dt; me.pos.y += g.vy * dt; g.top = Math.max(g.top, me.pos.y); if (me.pos.y <= fl && g.vy < 0) { me.pos.y = fl; if (land(g.top - fl)) return; } }
+  me.pass = duck || g.hop && me.pos.y - fl > .5;
+  const n = Math.hypot(f, s) || 1, run = keys.ShiftLeft || keys.ShiftRight, top = duck ? 1.7 : run ? 5.6 : 2.9, diz = clamp((g.m.dizzy - 40) / 50);
   const want = V((-Math.sin(g.yaw) * f + Math.cos(g.yaw) * s) / n * top, 0, (-Math.cos(g.yaw) * f - Math.sin(g.yaw) * s) / n * top);
   if ((f || s) && diz) { const w = Math.sin(time * 1.9) * diz * 1.9; want.x += Math.cos(g.yaw) * w; want.z -= Math.sin(g.yaw) * w; if (Math.random() < dt * diz * (run ? .45 : .14)) fall(); }
-  if (stick.on) { const m = Math.hypot(stick.x, stick.y); want.set((Math.cos(g.yaw) * stick.x + Math.sin(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2), 0, (-Math.sin(g.yaw) * stick.x + Math.cos(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2)); }
+  if (stick.on) { const m = Math.hypot(stick.x, stick.y); want.set((Math.cos(g.yaw) * stick.x + Math.sin(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2), 0, (-Math.sin(g.yaw) * stick.x + Math.cos(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2)); if (duck) want.multiplyScalar(.4); }
   if (g.water) want.multiplyScalar(g.under ? .8 : 1 + floorAt(me.pos.x, me.pos.z) * .4);
   g.vel.lerp(want, 1 - Math.exp(-dt * 10));
   for (let i = 0; i < 2; i++) { me.pos.x += g.vel.x * dt / 2; me.pos.z += g.vel.z * dt / 2; settle(me, .35); }
+  if (me.pass && time > overT && boxes.some(b => b.low && me.pos.x > b.x0 && me.pos.x < b.x1 && me.pos.z > b.z0 && me.pos.z < b.z1) || me.pass && time > overT && circles.some(c => c.low && Math.abs(Math.hypot((me.pos.x - c.x) / c.r, (me.pos.z - c.z) / c.rz) - 1) * c.r < .15)) { overT = time + 4; if (g.inside) { masti.event('fence'); masti.crime(2.5, 'You climbed over a fence.'); score(10, 'Over the fence'); } }
+  if (!g.inside && me.pos.z < 39.2 && Math.abs(me.pos.x) < 5) { g.inside = g.ticket = true; boxes.splice(boxes.indexOf(gateBar), 1); score(60, 'In without a ticket!'); masti.alarm(-7, 31, 'You came in without a ticket.'); later(() => say('park_in'), 5); hud(); }
   const v = me.speed = g.vel.length();
-  if (g.under) { me.pose = 'swim'; if (v > .3) turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 6); }
+  if (g.hop || duck) { me.pose = g.hop ? 'jump' : 'duck'; if (v > .3) turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 12); }
+  else if (g.under) { me.pose = 'swim'; if (v > .3) turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 6); }
   else if (g.carry || (g.five = Math.max(0, (g.five || 0) - dt)) > 0) { me.pose = 'lift'; if (v > .3) turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 12); }
   else if (v > .3) { me.pose = 'walk'; turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 12); }
-  else if (keys.KeyN || (g.bearDance = Math.max(0, (g.bearDance || 0) - dt)) > 0) { me.pose = 'dance'; if (time > danceT) { danceT = time + 9; say('dance'); friends.forEach(p => p.dancing = 7); crowd.forEach(p => { if (p.pos.distanceTo(me.pos) < 7) { p.goal = null; p.wait = 6; p.dancing = 6; } }); if (!g.danced) { g.danced = true; score(30, 'Snake dance!'); } } }
+  else if (keys.KeyN || (g.bearDance = Math.max(0, (g.bearDance || 0) - dt)) > 0) { me.pose = 'dance'; if (time > danceT) { danceT = time + 9; say('dance'); friends.forEach(p => p.dancing = 7); crowd.forEach(p => { if (p.pos.distanceTo(me.pos) < 7) { p.goal = null; p.wait = 6; p.dancing = 6; } }); if (!g.danced) { g.danced = true; score(30, 'Snake dance!'); } masti.event('dance'); } }
   else me.pose = 'idle';
   const last = trail[trail.length - 1]; if (!last || Math.hypot(last.x - me.pos.x, last.z - me.pos.z) > .35) { trail.push({ x: me.pos.x, z: me.pos.z }); if (trail.length > 60) trail.shift(); }
 }
-let danceT = 0;
+let danceT = 0, overT = 0, hitT = 0;
+function jump() { if (g.hop || g.down > 0 || g.sick > 0 || g.carry || g.water && g.water.deep > .4) return; g.hop = true; g.vy = 5.5; g.top = me.pos.y; audio.sfx('spit'); }
+function land(drop) { // true when it hurt
+  g.hop = false; g.vy = 0; if (drop < 3.2) return false; audio.sfx('thud');
+  if (drop > 7) { die(`${NAMES.player} fell from ${Math.round(drop)} metres.`); return true; }
+  g.down = 2.6; g.m.dizzy = Math.min(100, g.m.dizzy + 30); score(-10, 'That hurt'); return true;
+}
+function stepHits() { // stand in the way of a moving ride and it knocks you over
+  for (const r of rides) {
+    if (r.dark || r.door.distanceToSquared(me.pos) > 3600) continue; const e = r.near ??= r.seats.map(() => V(0, 1e4, 0));
+    r.seats.forEach((s, i) => { const m = s.matrixWorld.elements, x = m[12], y = m[13], z = m[14], o = e[i], moved = Math.hypot(x - o.x, z - o.z, y - o.y); o.set(x, y, z);
+      if (time > hitT && g.mode === 'walk' && moved > .012 && moved < 2 && Math.hypot(x - me.pos.x, z - me.pos.z) < .85 && Math.abs(y - me.pos.y - .9) < .95) { hitT = time + 4; g.down = 2; g.hop = false; audio.sfx('thud'); g.m.dizzy = Math.min(100, g.m.dizzy + 15); const a = Math.atan2(me.pos.x - r.door.x, me.pos.z - r.door.z - 6); me.pos.x += Math.sin(a) * .7; me.pos.z += Math.cos(a) * .7; settle(me, .35); say('bump'); toast('Stay out of the way of the ride!'); } });
+  }
+}
 function beside(i, side) { // a spot to the left or right of your own path, so friends do not block the camera
   const a = trail[i], b = trail[i + 2]; if (!a || !b) return a;
   const d = Math.hypot(b.x - a.x, b.z - a.z) || 1, t = { x: a.x - (b.z - a.z) / d * 1.5 * side, z: a.z + (b.x - a.x) / d * 1.5 * side };
@@ -183,7 +207,7 @@ function beside(i, side) { // a spot to the left or right of your own path, so f
 }
 function stepFriends(dt) {
   friends.forEach((f, i) => {
-    if (f.root.parent !== scene || f.held || f.fly) return;
+    if (f.root.parent !== scene || f.held || f.fly || f.scene) return;
     f.dancing = Math.max(0, (f.dancing || 0) - dt);
     if (f.route.length) return followRoute(f, 3, dt);
     if (g.mode === 'queue') { f.pose = 'idle'; return; }
@@ -227,11 +251,15 @@ function board(r, follow) {
   r.riding = true; if (r.id === 'coaster') say('golu_out'); else say('board');
   later(() => fade(() => {
     const group = r.id === 'coaster' ? friends.filter(f => f.name !== 'golu') : friends;
-    if (r.need) hold(null); r.start(); g.ride = r; g.mode = 'ride'; g.look.x = g.look.y = 0; g.outside = false; g.fainted = false; g.said = {}; g.m.breath = 1;
+    if (r.need) hold(null); r.start(); g.ride = r; g.mode = 'ride'; g.hop = false; g.cap = ''; g.look.x = 0; g.look.y = r.dark && !r.film ? .1 : 0; g.outside = false; g.fainted = false; g.said = {}; g.m.breath = 1;
     sitOn(me, r.seats[0]); group.forEach((f, i) => { f.route = []; if (r.seats[i + 1]) sitOn(f, r.seats[i + 1]); });
     if (r.drive) toast('Drive with the move keys');
   }), 1.6);
   g.mode = 'boarding';
+}
+function hearShow() { // full sound inside, a muffled hint of it at the door
+  const r = g.ride?.theme ? g.ride : g.ride ? null : rides.find(r => r.theme && r.door.distanceToSquared(me.pos) < 144);
+  audio.show(r?.theme || null, g.ride ? r?.stage || 0 : 0, g.ride ? 1 : r ? .55 * clamp(1.15 - Math.hypot(r.door.x - me.pos.x, r.door.z - 2 - me.pos.z) / 11) : 0);
 }
 function leaveRide(r) { // everyone back outside the door
   const d = r.door; standAt(me, d.x, d.z + 1.2, 0); g.yaw = Math.PI; g.pitch = -.12; g.mode = 'walk'; g.ride = null; g.vel.set(0, 0, 0); trail.length = 0; audio.setWind(0);
@@ -241,7 +269,7 @@ function endRide() {
   const r = g.ride; if (g.busy) return;
   fade(() => {
     leaveRide(r);
-    const first = !g.done.has(r.id); g.done.add(r.id);
+    masti.event('ride'); const first = !g.done.has(r.id); g.done.add(r.id);
     if (g.fainted) score(first ? 30 : 5, r.name + ' (fainted)'); else score(first ? 100 : 20, r.name + ' done!');
     const lvl = dizzyLevel(g.m.dizzy);
     if (lvl === 'ulti') { toast('You feel sick! Run to a dustbin'); g.vomitIn = 7; } else say(lvl === 'ok' ? 'after_ok' : 'after_dizzy');
@@ -263,7 +291,7 @@ function stepRides(dt) {
     if (yell && time > screamT) { screamT = time + 1.05; audio.scream(.75 + Math.random() * .15); }
     if (r.thrill > .65 && Math.random() < dt * 1.1) audio.scream(1 + Math.random() * .6);
     if (r.lift && (r.clack = (r.clack || 0) + dt) > .16) { r.clack = 0; audio.sfx('clack'); }
-    audio.setWind(r.wind);
+    audio.setWind(r.wind); if (r.caption && r.caption !== g.cap) toast(g.cap = r.caption);
     if (r.moment && !g.said[r.moment]) { g.said[r.moment] = 1; const m = r.moment; say(m, null, true); later(() => { if (g.ride === r && r.moment === m) say(m); }, 5); }
     if (g.m.fear >= 100 && !g.fainted) { g.fainted = true; $('fade').style.opacity = .94; say('faint', null, true); later(() => { if (!g.busy) $('fade').style.opacity = 0; g.m.fear = 45; }, 3); }
     if (done && g.ride === r) endRide();
@@ -293,7 +321,7 @@ function onNet(m) {
   }
   if (m.t === 'splash') return splashAt(m.x, m.z, 30);
   const mine = m.to === net?.id, who = mine ? me : pals.get(m.to);
-  if (m.t === 'pant' && who?.pant) { who.pant.value = 1; audio.sfx('tear'); if (mine) toast((p?.net.n || 'Someone') + ' pulled your pants down!'); later(() => { if (who.pant) who.pant.value = 0; }, 9); }
+  if (m.t === 'pant' && who?.pant && (!mine || g.mode === 'walk')) { masti.pull(who, null); if (mine) toast((p?.net.n || 'Someone') + ' pulled your pants down!'); }
   if (m.t === 'five') { if (mine) { g.five = .9; audio.sfx('clap'); toast('High five with ' + (p?.net.n || 'a friend')); } }
   if (m.t === 'board') { // whoever stands at the same door rides along; for everyone else the ride still starts at the same moment
     const r = rides.find(r => r.id === m.r); if (!r || g.ride === r || g.jumped === r) return;
@@ -321,23 +349,25 @@ function action() {
   if (g.busy || g.down > 0 || g.sick > 0) return null;
   if (g.mode === 'queue') return queue[0] === me && near(-14, slotZ(0), .4) ? ['Buy ticket ₹600', () => { g.money -= 600; g.ticket = true; audio.sfx('coin'); say('ticket', null, true); leaveLine(); hud(); }] : ['Leave the line', () => { leaveLine(); me.route = []; standAt(me, -11.9, clamp(me.pos.z, 47, 60), 0); }];
   if (g.mode === 'sit') return ['Stand up', () => { const b = g.bench; standAt(me, b[0] + Math.sin(b[2]) * .95, b[1] + Math.cos(b[2]) * .95, b[2]); g.mode = 'walk'; }];
+  const fun = masti.action(near); if (fun) return fun;
   if (g.mode !== 'walk') return null;
   if (!g.ticket && near(-14, 55.8, 2.6)) return ['Join the ticket line', () => joinLine()];
   if (!g.ticket && near(-12.4, 46.3, 2.4)) return ['Push in at the counter', () => joinLine(true)];
   if (!g.inside && near(0, 41, 4.4) && me.pos.z > 40) return ['Show ticket to the guard', () => {
     if (!g.ticket) { audio.sfx('no'); return say('gate_no', null, true); }
-    g.inside = true; boxes.splice(boxes.indexOf(gateBar), 1); say('gate_ok', null, true); later(() => say('park_in'), 3); hud();
+    if (!masti.gate()) return; g.inside = true; boxes.splice(boxes.indexOf(gateBar), 1); say('gate_ok', null, true); later(() => say('park_in'), 3); hud();
   }];
-  for (const r of rides) if (near(r.door.x, r.door.z, 2.8)) return r.need && g.item !== r.need ? [`Take a ${r.need} first`, () => { audio.sfx('no'); toast(`Get a ${r.need} from the yellow ${r.need.toUpperCase()}S stand`); }] : ['Ride ' + r.name, () => board(r)];
+  for (const r of rides) if (near(r.door.x, r.door.z, 2.8) && me.pos.y < 2 || r.top && near(r.top.x, r.top.z, 2.2) && Math.abs(me.pos.y - r.top.y) < 1) return r.need && g.item !== r.need ? [`Take a ${r.need} first`, () => { audio.sfx('no'); toast(`Get a ${r.need} from the yellow ${r.need.toUpperCase()}S stand`); }] : ['Ride ' + r.name, () => board(r)];
   if (near(STALL.x, STALL.z + 1.6, 1.9)) return ['Buy lemon water ₹30', () => { if (g.money < 30) return say('nimbu_poor'); g.money -= 30; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - 45); g.vomitIn = 0; say('nimbu', null, true); hud(); }];
   for (const k of RACKS) if (near(k.x, k.z, 2.4)) return g.item === k.kind ? ['Put the ' + k.kind + ' back', () => hold(null)] : ['Take a ' + k.kind, () => { hold(k.kind); audio.sfx('coin'); toast(k.kind === 'mat' ? 'Now go to a mat slide' : 'Now go to a tube slide, or float in a pool'); }];
   for (let i = 0; i < SHOP.length; i++) if (near(50.4, -14 - i * 8.6, 2.6)) { const [t, cost, cure] = SHOP[i]; return [`${t} ₹${cost}`, () => { if (g.money < cost) { audio.sfx('no'); return toast('Not enough money'); } g.money -= cost; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - cure); g.m.fear = Math.max(0, g.m.fear - cure); score(10, 'Nice!'); }]; }
   for (const l of LAND) if (near(l.x, l.z, l.r) && !g.done2.has(l.name)) return l.note ? ['Look at ' + l.name, () => { g.done2.add(l.name); toast(l.note); }] : [l.bear ? 'Dance with the bear' : 'Take a selfie at ' + l.name, () => { g.done2.add(l.name); audio.sfx('coin'); if (l.bear) { say('bear', null, true); g.bearDance = 7; friends.forEach(f => f.dancing = 7); } else { $('fade').style.background = '#fff'; $('fade').style.opacity = .9; later(() => { $('fade').style.opacity = 0; }, .1); later(() => { $('fade').style.background = '#000'; }, .6); } score(l.bear ? 40 : 15, l.bear ? 'Bear dance!' : 'Selfie taken'); }];
-  for (const b of BENCHES) if (near(b[0], b[1], 1.5)) return ['Sit and rest', () => { g.mode = 'sit'; g.bench = b; g.vel.set(0, 0, 0); me.pos.set(b[0], -.36, b[1]); me.yaw = me.root.rotation.y = b[2]; me.pose = 'sit'; say('sit'); }];
+  for (const b of BENCHES) if (near(b[0], b[1], 1.5)) return ['Sit and rest', () => { g.mode = 'sit'; g.bench = b; g.vel.set(0, 0, 0); g.hop = false; me.pos.set(b[0], -.36, b[1]); me.yaw = me.root.rotation.y = b[2]; me.pose = 'sit'; say('sit'); }];
   return null;
 }
 function press(code) {
   if (code === 'KeyE') action()?.[1]();
+  if (code === 'Space' && g.mode === 'walk') return jump();
   if (code === 'KeyT') return bigMap();
   if (code === 'Digit4') keysOff = !keysOff;
   for (const id in FOLD) if (code === 'Digit' + FOLD[id][0]) fold(id);
@@ -348,12 +378,13 @@ function press(code) {
   if (g.water && g.mode === 'walk') {
     if (code === 'KeyF' && time > cutT) { cutT = time + .9; const p = mate(3.5); const sx = me.pos.x - Math.sin(g.yaw) * 1.2, sz = me.pos.z - Math.cos(g.yaw) * 1.2; splashAt(sx, sz, 30); net?.send({ t: 'splash', x: sx, z: sz }); if (p) { p.stunWet = 1; if (friends.includes(p)) say('wet', p.who); if (!g.said.wet) { g.said.wet = 1; score(10, 'Splash!'); } } return; }
     if (code === 'KeyG') return g.carry ? throwMate() : liftMate();
-    if (code === 'KeyP') { const f = [...friends, ...pals.values()].filter(f => f.pant).filter(f => f.root.parent === scene && !f.held && f.pos.distanceTo(me.pos) < 2.8 && !f.pant.value).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!f) return toast('Get closer to a friend'); f.pant.value = 1; audio.sfx('tear'); f.talk = 2; if (f.net) net?.send({ t: 'pant', to: f.net.i }); else say('pant', f.who, true); score(25, 'Pants down!'); later(() => { f.pant.value = 0; }, 9); return; }
   }
+  if (code === 'KeyP' && g.mode === 'walk' && !g.carry && !g.hop) { const f = masti.victim(); if (!f) return toast('Get closer to a friend'); masti.pull(f, me); if (f.net) net?.send({ t: 'pant', to: f.net.i }); return; }
+  masti.press(code, near);
   if (code === 'KeyR' && g.mode === 'walk' && time > cutT) {
     const pal = [...pals.values()].find(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3); if (pal) { cutT = time + 1; g.five = .9; audio.sfx('clap'); net?.send({ t: 'five', to: pal.net.i }); return; }
     const p = crowd.filter(c => near(c.pos.x, c.pos.z, 4) && !(c.stun > 0)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!p) return toast('Nobody is close enough');
-    cutT = time + 2; p.goal = null; p.wait = 5; p.dancing = 4; g.five = .9; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); audio.sfx('clap'); say('hi5', p.who, true); if (!p.met) { p.met = true; score(10, 'New friend!'); } return;
+    cutT = time + 2; p.goal = null; p.wait = 5; p.dancing = 4; g.five = .9; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); audio.sfx('clap'); masti.event('five'); say('hi5', p.who, true); if (!p.met) { p.met = true; score(10, 'New friend!'); } return;
   }
   if (code === 'KeyF' && g.mode === 'queue') {
     if (g.slot <= 0 || me.route.length || time < cutT) return; cutT = time + 1.5;
@@ -361,7 +392,7 @@ function press(code) {
     if (r.caught) { fade(() => me.pos.set(-14, 0, slotZ(queue.indexOf(me)))); audio.sfx('no'); say('line_caught', null, true); score(-20, 'Caught! Back of the line'); } else { const v = queue[r.index + 1]; if (v) v.stun = 1.2; audio.sfx('thud'); if (v && Math.random() < .5) say('shove', v.who, true); else say('line_cut', null, true); score(15, 'You pushed ahead!'); }
   } else if (code === 'KeyF' && g.mode === 'walk' && time > cutT) {
     const p = crowd.filter(c => near(c.pos.x, c.pos.z, 4)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!p) return toast('Nobody is close enough');
-    cutT = time + 5; p.goal = null; p.wait = 6; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); me.talk = 2; say('taana', null, true); say('reply', p.who);
+    cutT = time + 5; p.goal = null; p.wait = 6; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); me.talk = 2; masti.event('tease'); say('taana', null, true); say('reply', p.who);
   }
 }
 let cutT = 0;
@@ -407,7 +438,7 @@ function stepWater(dt) {
   const p = g.carry; if (p) { p.pose = 'fly'; p.pos.set(me.pos.x, me.pos.y + 1.55, me.pos.z); p.yaw = me.yaw + 1.57; p.root.rotation.y = p.yaw; if (!pool) { g.carry = null; p.held = false; } }
   for (const p of everyone) {
     if (p.fly) { p.fly.y -= 9.8 * dt; p.pos.addScaledVector(p.fly, dt); p.pose = 'fly'; if (p.pos.y < floorAt(p.pos.x, p.pos.z) + .1 && p.fly.y < 0) { splashAt(p.pos.x, p.pos.z, 50); p.fly = null; p.held = false; p.ok = null; settle(p); if (!friends.includes(p)) p.stun = 1; } }
-    else if (!p.held && p.root.parent === scene && g.mode !== 'sit' && (p !== me || g.mode === 'walk')) p.pos.y += ((p === me && dive ? -.95 : p === me && float ? Math.max(-.72, floorAt(p.pos.x, p.pos.z)) + (pool ? pool.wave(p.pos.x - pool.x, p.pos.z - pool.z, time) : 0) : floorAt(p.pos.x, p.pos.z)) - p.pos.y) * (1 - Math.exp(-dt * 8));
+    else if (!p.held && p.root.parent === scene && g.mode !== 'sit' && (p !== me || g.mode === 'walk' && !g.hop)) p.pos.y += ((p === me && dive ? -.95 : p === me && float ? Math.max(-.72, floorAt(p.pos.x, p.pos.z)) + (pool ? pool.wave(p.pos.x - pool.x, p.pos.z - pool.z, time) : 0) : floorAt(p.pos.x, p.pos.z, p.pos.y)) - p.pos.y) * (1 - Math.exp(-dt * 8));
   }
 }
 
@@ -423,12 +454,12 @@ function moveCamera(dt) {
   } else if (g.mode === 'ride') {
     me.root.getWorldPosition(head); camera.position.copy(g.ride.view); camera.up.set(0, 1, 0); camera.lookAt(head); fov = clamp(1900 / camera.position.distanceTo(head), 28, 62);
   } else {
-    head.set(me.pos.x, (g.under ? .9 : 1.6) + me.pos.y, me.pos.z);
+    g.eye += ((g.under ? .9 : me.duck ? 1.1 : 1.6) - g.eye) * (1 - Math.exp(-dt * 10)); head.set(me.pos.x, g.eye + me.pos.y, me.pos.z);
     const cp = Math.cos(g.pitch); want.set(head.x + Math.sin(g.yaw) * cp * 4.2, head.y + .25 - Math.sin(g.pitch) * 4.2, head.z + Math.cos(g.yaw) * cp * 4.2); want.y = Math.max(want.y, Math.min(.35, head.y - .1)); // looking up: slide along the ground
     const reach = g.mode === 'air' ? 4.2 : Math.max(.05, camReach(head, want)) * 4.2; // falling off a ride: stay behind, never inside the car
     g.dist = reach < g.dist ? reach : g.dist + (reach - g.dist) * (1 - Math.exp(-dt * 4)); // in at once, out slowly
     g.up += ((g.mode === 'air' || g.under ? 0 : clamp((2 - g.dist) / 1.6)) - g.up) * (1 - Math.exp(-dt * 14)); // a wall behind you: look down from above instead of from inside your head
-    camera.position.copy(head).lerp(want, g.dist / 4.2); camera.position.y += g.up * 1.7; camera.quaternion.setFromEuler(eu.set((g.pitch - .05) * (1 - g.up) - 1.12 * g.up, g.yaw, roll)); me.root.visible = camera.position.distanceTo(head) > .55;
+    camera.position.copy(head).lerp(want, g.dist / 4.2); camera.position.y += g.up * 1.7; camera.quaternion.setFromEuler(eu.set((g.pitch - .05) * (1 - g.up) - 1.12 * g.up, g.yaw, roll)); me.root.visible = camera.position.distanceTo(head) > .55 && g.mode !== 'hide';
   }
   for (const p of everyone) if (p !== me) p.root.visible = !p.bumped && (g.mode === 'ride' || Math.hypot(p.pos.x - camera.position.x, p.pos.z - camera.position.z) > .55 || camera.position.y > 2.4);
   if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); }
@@ -482,21 +513,22 @@ function step(dt) {
   time += dt;
   for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].s -= dt) <= 0) timers.splice(i, 1)[0].f();
   stepRides(dt); stepLine(dt); g.slot = queue.indexOf(me);
-  if (g.mode === 'walk') { moveMe(dt); stepWater(dt); } else if (g.mode === 'air') stepAir(dt);
+  if (g.mode === 'walk') { moveMe(dt); stepWater(dt); stepHits(); if (!g.carry && !g.busy && g.mode === 'walk') { const r = rides.find(r => r.walkIn && Math.abs(me.pos.x - r.door.x) < 1.5 && me.pos.z < r.door.z - 2.3 && me.pos.z > r.door.z - 5); if (r) board(r); } } else if (g.mode === 'air') stepAir(dt);
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepFriends(dt); crowd.forEach(p => stroll(p, dt)); separate(); stepDrops(dt);
+  stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
   animate(dt);
-  for (const p of everyone) if (p === me || p.root.parent !== scene || p.pos.distanceToSquared(camera.position) < 3600) p.update(dt, time);
+  for (const p of everyone) if (p === me || p.scene || p.root.parent !== scene || p.pos.distanceToSquared(camera.position) < 3600) p.update(dt, time);
   if ((frame & 7) === 0) for (const p of everyone) p.detail(p === me || (p.root.parent === scene ? p.pos.distanceToSquared(camera.position) < 90 : true));
   for (const r of rides) { const near = r === g.ride || r.door.distanceToSquared(camera.position) < 4900; for (const p of r.riders) if (p) { p.root.visible = near; if (near) p.update(dt, time); } }
   stepPals(dt);
-  if (g.mode !== 'ride') audio.setMusic(.32 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(.06);
+  if (g.mode !== 'ride') audio.setMusic(.32 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(g.ride?.theme ? 0 : .06); hearShow();
 }
-const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
+masti = startMasti({ g, me, friends, crowd, everyone, scene, say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
+const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
 // Draw everything once while the ticket is printing, so nothing new has to load in the middle of play.
 { const back = []; scene.traverse(o => { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; } photo(); }
 
@@ -543,10 +575,11 @@ function loop(now) {
     sun.target.position.set(0, 0, -40); sun.position.copy(sun.target.position).addScaledVector(sunDir, 85);
     animate(dt); for (const r of rides) { r.update(dt, false); for (const p of r.riders) if (p) p.update(dt, t); } crowd.forEach(p => stroll(p, dt)); everyone.forEach(p => p.update(dt, t));
   }
-  const inside = g.mode === 'ride' && !!g.ride.dark, w = weather(camera, inside, skyTime); audio.setRain(g.on ? w.rain * (inside ? .2 : 1) : 0);
+  const inside = g.mode === 'ride' && !!g.ride.dark, w = weather(camera, inside && (g.ride.light || .1), skyTime); audio.setRain(g.on ? w.rain * (inside ? .2 : 1) : 0);
   if (g.on && w.rain > .3 !== raining) { raining = w.rain > .3; toast(raining ? 'It is raining!' : 'The rain stopped'); }
   if (g.on && w.rain > .6 && Math.random() < dt / 22) audio.sfx('thunder');
   if (frame & 1) renderer.shadowMap.needsUpdate = true; // shadows every second frame: half the work, no visible change
+  const film = g.mode === 'ride' && g.ride.film; if (film) { renderer.setRenderTarget(film.target); renderer.render(film.scene, film.camera); renderer.setRenderTarget(null); }
   renderer.render(scene, camera);
 }
 renderer.compile(scene, camera);
@@ -582,13 +615,13 @@ $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
 const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.ride.dark ? [] : [['KeyV', 'V', 'Outside view']]), ['KeyC', 'C', 'Close eyes', 1], ['KeyJ', 'J', 'Jump off']]
   : g.mode === 'queue' ? (g.slot > 0 ? [['KeyF', 'F', 'Push ahead']] : [])
-  : g.mode !== 'walk' ? [] : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyX', 'X', 'Hold to dive', 1]] : []), ['KeyF', 'F', 'Splash'], ['KeyG', 'G', g.carry ? 'Throw' : 'Lift someone'], ['KeyP', 'P', 'Pull pants'], ['KeyN', 'N', 'Dance', 1]]
-  : [...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['KeyN', 'N', 'Dance', 1]];
+  : g.mode !== 'walk' ? masti.chips(near) : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyX', 'X', 'Hold to dive', 1]] : []), ['KeyF', 'F', 'Splash'], ['KeyG', 'G', g.carry ? 'Throw' : 'Lift someone'], ...(masti.victim() ? [['KeyP', 'P', 'Pull pants']] : []), ['KeyN', 'N', 'Dance', 1]]
+  : [...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';
 function setKeys() {
   const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map']]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...chips()], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
   $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; }; return b; }));
-  for (const c of ['Space', 'KeyC', 'KeyX', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyP', 'KeyR', 'KeyV', 'KeyJ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
+  for (const c of ['Space', 'KeyC', 'KeyX', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyP', 'KeyR', 'KeyV', 'KeyJ', 'KeyB', 'KeyL', 'KeyO', 'KeyK']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
 }
 if (TOUCH) { // left thumb moves, right thumb looks
   const el = $('gl'); let L = null, R = null;
@@ -604,4 +637,4 @@ if (TOUCH) { // left thumb moves, right thumb looks
 addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };

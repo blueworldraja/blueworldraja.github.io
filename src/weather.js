@@ -21,7 +21,7 @@ export function buildWeather(scene, sun, few) {
   return (camera, indoors, force) => {
     const now = Date.now() / 1000, w = weatherAt(force ?? now);
     sun.color.set(LOOK[w.a].light).lerp(c.set(LOOK[w.b].light), w.k); scene.fog.color.set(LOOK[w.a].fog).lerp(c.set(LOOK[w.b].fog), w.k); scene.fog.near = w.near; scene.fog.far = w.far;
-    scene.backgroundIntensity = w.sky; sun.intensity = indoors ? 0 : w.sun; scene.environmentIntensity = indoors ? .1 : w.env;
+    scene.backgroundIntensity = w.sky; sun.intensity = indoors ? 0 : w.sun; scene.environmentIntensity = indoors || w.env;
     drops.visible = w.rain > .02 && !indoors; drops.material.opacity = .5 * w.rain; drops.position.set(camera.position.x, camera.position.y - H * .7 - (now * 17) % H, camera.position.z);
     return w;
   };

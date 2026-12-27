@@ -12,10 +12,10 @@ export function startAudio() {
   tune();
   (async () => { for (const l of Object.values(LINES).flat()) if (!await clip(l.id)) return; })(); // none recorded yet: stop at the first miss
 }
-function noise(type, freq, q, stop) {
+function noise(type, freq, q, stop, out = master) {
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
   s.buffer = noiseBuf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
-  s.connect(f).connect(g).connect(master); s.start(); if (stop) s.stop(stop);
+  s.connect(f).connect(g).connect(out); s.start(); if (stop) s.stop(stop);
   return { f, g };
 }
 function tone(type, freq, at, len, vol, out = master) {
@@ -42,6 +42,12 @@ export function sfx(name) {
   if (name === 'thunder') { const n = noise('lowpass', 160, .4, t + 3.2); n.g.gain.setValueAtTime(.001, t); n.g.gain.exponentialRampToValueAtTime(.9, t + .15); n.g.gain.exponentialRampToValueAtTime(.001, t + 3); }
   if (name === 'clap') { const n = noise('bandpass', 1900, .7, t + .12); n.g.gain.setValueAtTime(.9, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .1); }
   if (name === 'splash') { const n = noise('bandpass', 1400, .5, t + .7); n.g.gain.setValueAtTime(.5, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .65); n.f.frequency.linearRampToValueAtTime(500, t + .6); }
+  if (name === 'whistle') for (const [a, len] of [[0, .22], [.3, .6]]) for (const f of [2350, 2480]) { const o = tone('sine', f, t + a, len, .16), v = ctx.createOscillator(), vg = ctx.createGain(); v.frequency.value = 32; vg.gain.value = 130; v.connect(vg).connect(o.frequency); v.start(t + a); v.stop(t + a + len); }
+  if (name === 'laugh') for (let p = 0; p < 4; p++) { const f = 170 + p * 55 + Math.random() * 40; for (let i = 0; i < 7; i++) { const a = t + p * .09 + i * .17, n = noise('bandpass', f * 5, 4, a + .12); n.g.gain.setValueAtTime(0, t); n.g.gain.setValueAtTime(.12, a); n.g.gain.linearRampToValueAtTime(0, a + .1); const o = tone('sawtooth', f * (1.15 - i * .03), a, .11, .035); o.frequency.linearRampToValueAtTime(f * .8, a + .11); } }
+  if (name === 'match') { const n = noise('highpass', 3000, .6, t + .5); n.g.gain.setValueAtTime(.35, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .45); }
+  if (name === 'spit') { const n = noise('bandpass', 2600, 1.2, t + .16); n.g.gain.setValueAtTime(.45, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .14); }
+  if (name === 'gulp') for (let i = 0; i < 3; i++) { const o = tone('sine', 190, t + i * .32, .16, .3); o.frequency.linearRampToValueAtTime(340, t + i * .32 + .14); }
+  if (name === 'door') { tone('square', 80, t, .08, .2); tone('triangle', 240, t + .1, .12, .1); }
   if (name === 'clack') tone('square', 95, t, .05, .12);
   if (name === 'no') { tone('sawtooth', 160, t, .18, .1); tone('sawtooth', 120, t + .18, .3, .1); }
   if (name === 'win') [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, t + i * .13, .4, .2));
@@ -65,6 +71,70 @@ function tune() { // small original mela tune, louder near the plaza
       at += b; i++;
     }
   }, 150);
+}
+// ---------- what you hear inside the shows ----------
+// Every hall has its own music, and every stage in it adds its own sounds. All made here, a sixteenth of a bar at a time.
+let hall, hallIn, hallNow = null, hallStage = 0, hallI = 0, hallAt = 0;
+const slide = (type, a, b, at, len, vol) => { const o = tone(type, a, at, len, vol, hallIn); o.frequency.linearRampToValueAtTime(b, at + len); return o; };
+const pluck = (f, at, vol = .2, len = .8) => { tone('sawtooth', f, at, len * .4, vol * .35, hallIn); tone('triangle', f, at, len, vol, hallIn); };
+const drum = (f, at, vol = .5, len = .22) => slide('sine', f * 1.7, f, at, len, vol);
+const hiss = (type, f, at, len, vol, q = .7, to) => { const n = noise(type, f, q, at + len + .05, hallIn), t = ctx.currentTime; n.g.gain.setValueAtTime(0, t); n.g.gain.setValueAtTime(0, at); n.g.gain.linearRampToValueAtTime(vol, at + len * .15); n.g.gain.linearRampToValueAtTime(0, at + len); if (to) n.f.frequency.linearRampToValueAtTime(to, at + len); };
+const step = (root, n) => root * 2 ** (n / 12), any = p => Math.random() < p, claps = at => { for (let k = 0; k < 7; k++) hiss('bandpass', 1300 + Math.random() * 1200, at + Math.random() * .2, .05, .16, 1); };
+const SOUND = {
+  bharat(i, at, s) { // tanpura, sitar and tabla; dhol for Holi
+    if (i % 8 === 0) for (const n of [0, 7, 12]) tone('sawtooth', step(98, n), at + n * .03, 2.4, .035, hallIn);
+    const raga = [0, 4, 6, 7, 11, 12, 11, 7, 6, 4, 6, 7, 4, 1, 0, null], n = raga[(i / 2 | 0) % 16]; if (i % 2 === 0 && n !== null && (s !== 2 || i % 4 === 0)) pluck(step(392, n), at, .13);
+    if (s === 6) { if (i % 4 === 0 || i % 8 === 3) drum(75, at, .6); if (i % 4 === 2) hiss('bandpass', 1700, at, .07, .4, 1.5); } else if (s !== 2 && s !== 5) { if (i % 8 === 0) drum(85, at, .35); if ([3, 4, 6].includes(i % 8)) drum(290, at, .16, .1); }
+    if (s === 2 && i % 12 === 0) hiss('bandpass', 420, at, 1.8, .16, 1.5, 800); // mountain wind
+    if (s === 5 && i % 6 === 0) { tone('sine', 1245, at, 1.4, .14, hallIn); tone('sine', 2490, at, .8, .05, hallIn); } // temple bell
+    if (s === 4 && i % 8 === 0) hiss('lowpass', 500, at, 1.1, .2); if (s === 3 && i % 16 === 0) slide('sawtooth', 130, 82, at, .9, .07);
+  },
+  samandar(i, at, s) { // under water
+    if (i % 8 === 0) { hiss('lowpass', 210, at, 1.9, .55, .8, 330); tone('sine', step(110, [0, 5, 3, 7][(i / 8 | 0) % 4]), at, 2.6, .1, hallIn); tone('sine', step(220, [7, 12, 10, 14][(i / 8 | 0) % 4]), at + .3, 2.2, .05, hallIn); }
+    if (any(.3)) { const f = 350 + Math.random() * 600; slide('sine', f, f * 1.9, at, .09, .1); }
+    if (s === 5 && i % 14 === 0) { slide('sine', 190, 420, at, 1.3, .22); slide('sine', 420, 150, at + 1.25, 1.2, .2); } // whale song
+    if (s === 6) { if (i % 8 === 0) drum(52, at, .8, .35); if (i % 8 === 2) drum(58, at, .8, .35); if (i % 32 === 20) hiss('lowpass', 900, at, .6, .6); }
+    if (s === 3 && i % 12 === 0) slide('sawtooth', 95, 70, at, .8, .07); if (s === 4 && i % 5 === 0) slide('sine', 260, 120, at, .2, .14); if (s < 3 && i % 6 === 0) tone('sine', step(880, [0, 4, 7, 11, 14][i % 5]), at, .7, .06, hallIn);
+  },
+  filmy(i, at, s) {
+    if (s === 0) { hiss('bandpass', 2600, at, .03, .3, 2); if (i % 2 === 0) tone('square', step(330, [0, 4, 7, 9, 12, 9, 7, 4][(i / 2 | 0) % 8]), at, .16, .05, hallIn); return; } // projector and piano
+    if (s === 3) { if (i % 16 === 0) for (const n of [0, 3, 6]) tone('sawtooth', step(73, n), at, 1.8, .08, hallIn); if (i % 16 === 10) for (let k = 0; k < 6; k++) slide('sawtooth', 175 - k * 9, 120, at + k * .2, .16, .13); return; } // villain laughs
+    if (s === 4) { if (i % 2 === 0) tone('sawtooth', step(98, [0, 0, 3, 0, 5, 3, 0, -2][(i / 2 | 0) % 8]), at, .16, .1, hallIn); if (i % 4 === 0) drum(65, at, .5); if (i % 14 === 0) { hiss('lowpass', 420, at, 1.3, 1.1, .5, 70); drum(42, at, .8, .6); } if (i % 7 === 3) hiss('bandpass', 1100, at, .06, .8, 1); return; }
+    if (s === 5) hiss('highpass', 2200, at, .3, .09); if (s === 6) { claps(at); if (i % 16 === 0) [0, 4, 7, 12].forEach((n, k) => tone('sawtooth', step(262, n), at + k * .13, .8, .07, hallIn)); return; }
+    const slow = s === 2 || s === 5, m = slow ? [0, null, 4, 7, null, 9, 7, 4, 5, null, 4, 2, null, 4, 0, null] : [0, 0, 3, 5, 7, 5, 3, 0, 10, 7, 5, 7, 3, 5, 0, null], n = m[(slow ? i / 2 | 0 : i) % 16]; if (n !== null && (!slow || i % 2 === 0)) pluck(step(440, n), at, .14, slow ? 1.1 : .35);
+    if (i % 4 === 0) drum(slow ? 95 : 68, at, slow ? .25 : .6); if (!slow && i % 4 === 2) { hiss('bandpass', 1800, at, .09, .5, 1); tone('sawtooth', step(110, [0, 3, 5, 0][(i / 4 | 0) % 4]), at, .2, .12, hallIn); } if (!slow && i % 2) hiss('highpass', 7000, at, .03, .14);
+  },
+  haveli(i, at, s) {
+    if (i % 12 === 0) { hiss('bandpass', 330, at, 2.1, .35, 3, 620); for (const n of [0, 1, 6]) tone('sine', step(82, n), at, 2.6, .09, hallIn); }
+    if (i % 8 === 0) drum(48, at, .55, .16); if (i % 8 === 1) drum(44, at + .06, .4, .16); // heartbeat
+    if (s === 0 && i % 24 === 8) for (const k of [0, .5]) slide('sine', 460, 390, at + k, .42, .13); // owl
+    if (s === 1 && i % 10 === 4) slide('sawtooth', 70, 130, at, .7, .06); if (s === 2 && i % 3 === 0) hiss('bandpass', 2300 + Math.random() * 900, at, .03, .6, 5); // rattling bones
+    if (s === 3 && i % 16 === 0) { slide('sawtooth', 60, 150, at, 1.2, .09); slide('sawtooth', 110, 70, at + 1, 1, .16); } // coffin lid, then a groan
+    if (s === 4 && i % 3 === 0) tone('sine', step(784, [0, 3, 7, 6, 3, 8, 7, 3][(i / 3 | 0) % 8]), at, .9, .09, hallIn); // music box
+    if (s === 4 && i % 8 === 4) slide('triangle', 620, 480, at, .5, .05); if (s === 5) for (let k = 0; k < 3; k++) hiss('highpass', 3500, at + k * .045, .015, .28);
+    if (s === 6 && i % 22 === 6) { for (const f of [1050, 1120, 1480]) slide('sawtooth', f, f * 1.35, at, .9, .09); hiss('bandpass', 1500, at, .9, .5, 1); }
+  },
+  space(i, at, s) {
+    if (i % 16 === 0) for (const n of [[0, 7, 14], [-4, 3, 10], [-7, 0, 9], [-5, 2, 11]][(i / 16 | 0) % 4]) tone('triangle', step(131, n), at, 3.2, .09, hallIn);
+    if (s === 0) { hiss('lowpass', i % 60 < 18 ? 120 : 480, at, .3, i % 60 < 18 ? .15 : .9, .5); if (i % 60 < 18 && i % 6 === 0) tone('square', 880, at, .12, .09, hallIn); return; }
+    if (s === 6) { if (i % 4 === 0) drum(70, at, .55); if (i % 4 === 2) hiss('highpass', 6000, at, .05, .2); slide('square', step(330, [0, 7, 12, 3, 10, 7, 15, 12][i % 8]), step(330, [2, 5, 14, 5, 8, 9, 12, 10][i % 8]), at, .12, .05); return; }
+    if (s === 5) { if (i % 8 === 0) slide('sawtooth', 130, 38, at, 1.8, .16); hiss('lowpass', 200, at, .3, .4); return; }
+    if ((s === 1 || s === 4) && i % 20 === 0) { tone('sine', 2475, at, .22, .08, hallIn); for (let k = 0; k < 9; k++) hiss('bandpass', 700 + Math.random() * 900, at + .35 + k * .12, .09, .16, 3); tone('sine', 2525, at + 1.6, .22, .08, hallIn); } // radio
+    if (s === 2 && i % 4 === 0) { slide('square', 95, 120, at, .3, .04); if (i % 12 === 0) tone('sine', 1600, at, .08, .1, hallIn); } if (any(.16)) tone('sine', step(1047, [0, 2, 7, 9, 12][i % 5]), at, 1.1, .05, hallIn);
+  },
+  film(i, at, s) {
+    tone('square', 90, at, .05, .1, hallIn); if (i % 2 === 0) hiss('bandpass', 700, at, .4, .25, .6);
+    if (i % 4 === 0) drum(60, at, .45); if (i % 2 === 0) tone('sawtooth', step(110, [0, 0, 7, 5, 0, 3, 5, 10][(i / 2 | 0) % 8]), at, .2, .08, hallIn);
+    if (s === 0) { if (any(.12)) slide('sine', 2200, 3100, at, .12, .05); if (i % 26 === 14) { slide('sawtooth', 150, 55, at, 1.5, .3); hiss('lowpass', 700, at, 1.4, .7, 1, 180); } } // birds and a roar
+    if (s === 1) { hiss('lowpass', 190, at, .3, .5); if (any(.2)) drum(120, at, .3, .1); } if (s === 2 && i % 2 === 0) tone('sine', step(1319, [0, 4, 7, 11, 14, 11, 7, 4][(i / 2 | 0) % 8]), at, .9, .08, hallIn);
+  },
+};
+export function show(theme, stage = 0, vol = 1) { // called every frame; theme = null when you are nowhere near one
+  if (!ctx) return;
+  if (!hall) { hall = ctx.createGain(); hall.gain.value = 0; hall.connect(master); hallIn = ctx.createGain(); hallIn.connect(hall); const d = ctx.createDelay(), f = ctx.createGain(); d.delayTime.value = .27; f.gain.value = .28; hallIn.connect(d).connect(f).connect(d); f.connect(hall); } // a big room echoes
+  hall.gain.setTargetAtTime(theme ? vol : 0, ctx.currentTime, .25); hallStage = stage; if (!theme) return;
+  if (theme !== hallNow || ctx.currentTime > hallAt + 1) { hallNow = theme; hallI = 0; hallAt = ctx.currentTime + .05; }
+  while (hallAt < ctx.currentTime + .2) { SOUND[theme](hallI++, hallAt, hallStage); hallAt += .15; }
 }
 export function setMusic(v) { if (ctx) music.gain.setTargetAtTime(v, ctx.currentTime, .4); }
 export function toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : .6; if (muted) { talkingNow?.stop(); globalThis.speechSynthesis?.cancel(); } return muted; }

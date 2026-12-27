@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { box, circle } from './collide.js';
+import { box, circle, circles, rail as railBox, rim } from './collide.js';
 
 // ---------- materials ----------
 const paint = (draw, w = 512, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
@@ -27,6 +27,28 @@ mats.hedge = std({ map: paint((g, w) => leaves(g, w, 1)), roughness: .95 }); mat
 mats.flats = std({ map: paint((g, w) => { g.fillStyle = '#e6ded0'; g.fillRect(0, 0, w, w); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const X = x * w / 3 + 34, Y = y * w / 3 + 36; g.fillStyle = '#b9ae9c'; g.fillRect(X - 6, Y - 10, 116, 112); g.fillStyle = rnd() > .3 ? '#2c3a45' : '#50606a'; g.fillRect(X, Y, 104, 90); g.fillStyle = '#d7cdbb'; g.fillRect(X + 49, Y, 5, 90); g.fillStyle = '#8f8574'; g.fillRect(X - 10, Y + 94, 124, 9); } }) }); size.flats = 9;
 mats.hotel = std({ map: paint((g, w) => { g.fillStyle = '#f6f7f8'; g.fillRect(0, 0, w, w); for (let y = 0; y < 4; y++) { g.fillStyle = '#2b7fa6'; g.fillRect(0, y * w / 4 + 34, w, 62); g.fillStyle = '#f6f7f8'; for (let x = 0; x < 8; x++) g.fillRect(x * w / 8, y * w / 4 + 34, 5, 62); g.fillStyle = '#7fc0d8'; g.fillRect(0, y * w / 4 + 34, w, 8); } }), roughness: .4 }); size.hotel = 13;
 
+// Water: small moving waves worked out in the shader, deep in the middle, pale and foamy at the edge. uv = place on a disc of radius 1.
+export const tide = { value: 0 };
+export function waterMat(deep, shallow, opacity) {
+  const m = new THREE.MeshStandardMaterial({ roughness: .09, transparent: opacity < 1, opacity }); m.defines = { USE_UV: '' };
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { tide, deep: { value: new THREE.Color(deep) }, pale: { value: new THREE.Color(shallow) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSea;').replace('#include <project_vertex>', '#include <project_vertex>\nvSea = (modelMatrix * vec4(transformed, 1.)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vSea; uniform float tide; uniform vec3 deep, pale;
+float hs(vec2 p) { p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 17.); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + 1.), f.x), f.y); }
+float sea(vec2 p) { return vn(p * .8 + vec2(tide * .45, tide * .2)) + .5 * vn(mat2(.8, .6, -.6, .8) * p * 1.9 - vec2(tide * .5, -tide * .35)) + .22 * vn(mat2(.6, -.8, .8, .6) * p * 4.6 + tide * .8); }`)
+      .replace('#include <color_fragment>', `float rim = length(vUv), far = length(cameraPosition - vSea), wv = sea(vSea.xz);
+float net = 1. - abs(vn(vSea.xz * 1.7 + tide * .3) - vn(vSea.xz * 1.7 + 9. - tide * .25)) * 5.;
+diffuseColor.rgb = mix(deep, pale, clamp(smoothstep(.55, 1., rim) + (wv - .86) * .35, 0., 1.));
+diffuseColor.rgb += pale * max(net, 0.) * max(net, 0.) * .35 / (1. + far * .05);
+float foam = smoothstep(.955, 1., rim + (wv - .86) * .05); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .95, .95), foam * .7); diffuseColor.a = max(diffuseColor.a, foam * .8);`)
+      .replace('#include <normal_fragment_maps>', `float amp = .3 / (1. + far * .03); vec2 dh = vec2(sea(vSea.xz + vec2(.07, 0)) - wv, sea(vSea.xz + vec2(0, .07)) - wv) / .07;
+normal = normalize((viewMatrix * vec4(-dh.x * amp, 1., -dh.y * amp, 0.)).xyz);`);
+  };
+  return m;
+}
 const unit = new THREE.BoxGeometry(1, 1, 1);
 // Collects coloured shapes and turns them into one mesh per material.
 export class Batch {
@@ -90,13 +112,42 @@ export function drawLogo(g, W, H) {
   const y = cy + 23 * u; g.strokeStyle = '#0b3d91'; g.lineWidth = 5.4 * u; g.strokeText('BLUE WORLD', cx, y, 92 * u); g.strokeStyle = '#39b6ef'; g.lineWidth = 2.4 * u; g.strokeText('BLUE WORLD', cx, y, 92 * u); g.fillStyle = '#fff'; g.fillText('BLUE WORLD', cx, y, 92 * u);
 }
 
+// A green ENTRY board and a mat with arrows, the same at every ride. posts = false when something already stands there.
+let entry = null;
+export function wayIn(scene, x, z, posts = true, deep = 2.4) {
+  entry ??= { s: sign(['ENTRY'], 1.7, .46, '#1a8a3c', '#fff', 0, 0, 0), m: new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: .9, polygonOffset: true, polygonOffsetFactor: -3, map: paint((g, w) => { g.fillStyle = '#1a8a3c'; g.fillRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 34; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(130, 210 + i * 130); g.lineTo(256, 90 + i * 130); g.lineTo(382, 210 + i * 130); g.stroke(); } }, 512) })) };
+  const s = entry.s.clone(), k = entry.s.clone(), m = entry.m.clone(); s.position.set(x, 2.68, z + .06); k.position.set(x, 2.68, z - .06); k.rotation.y = Math.PI; m.position.set(x, .06, z + 1.5); m.scale.z = deep / 2.4; scene.add(s, k, m);
+  if (posts) { const b = new Batch('metal'); for (const e of [-1, 1]) { circle(x + e * 1.45, z, .1, 2.8); b.cyl('#1a8a3c', .07, .07, 2.95, x + e * 1.45, 1.47, z, 10).add(new THREE.SphereGeometry(.12, 10, 8), '#f2c230', x + e * 1.45, 3, z); } scene.add(b.beam('#1a8a3c', [x - 1.45, 2.93, z], [x + 1.45, 2.93, z], .05).mesh()); }
+}
+// Round fence with a way in, and the round floor inside it.
+export function ringFence(scene, x, z, r, floor, middle, h = 6) {
+  rim(x, z, r, 1.45); if (middle) circle(x, z, middle, h); if (floor) DECKS.push({ x, z, r, h: floor });
+  const b = new Batch('metal'), a = Math.asin(1.45 / r), len = Math.PI * 2 - a * 2; for (const y of [.55, 1.05]) b.add(new THREE.TorusGeometry(r, .04, 6, 60, len).rotateZ(Math.PI / 2 + a).rotateX(Math.PI / 2), '#f2c230', x, y, z);
+  const n = Math.round(len * r / 1.3); for (let i = 0; i <= n; i++) { const t = Math.PI / 2 + a + len * i / n; b.cyl(i % 2 ? '#e8503a' : '#f7f1e0', .05, .05, 1.1, x + Math.cos(t) * r, .55, z + Math.sin(t) * r, 8); } scene.add(b.mesh()); wayIn(scene, x, z + r);
+}
+// Stairs you can climb, from the ground at z1 up to height h at z0 (or from x1 to x0 when across).
+export function stairs(b, x0, z0, x1, z1, h, c = '#c98a5a', across = false) {
+  DECKS.push({ x0, z0, x1, z1, h: 0, to: h, across }); const n = Math.max(3, Math.round(h / .24)), L = across ? x1 - x0 : z1 - z0, w = across ? z1 - z0 : x1 - x0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = L / n;
+  for (let i = 0; i < n; i++) { const y = h * (i + .5) / n, t = (i + .5) * d; if (across) b.box(c, d * 1.1, .1, w, x1 - t, y, cz); else b.box(c, w, .1, d * 1.1, cx, y, z1 - t); }
+  for (const s of [0, 1]) { if (across) { const z = s ? z1 : z0; railBox(x0, z - .06, x1, z + .06); b.beam('#f2c230', [x1, 1, z], [x0, h + 1, z], .045).beam('#dfe5ea', [x1, 0, z], [x0, h - .05, z], .09); for (let i = 0; i <= L; i += 1.4) b.beam('#dfe5ea', [x1 - i, h * i / L, z], [x1 - i, h * i / L + 1, z], .03); } else { const x = s ? x1 : x0; railBox(x - .06, z0, x + .06, z1); b.beam('#f2c230', [x, 1, z1], [x, h + 1, z0], .045).beam('#dfe5ea', [x, 0, z1], [x, h - .05, z0], .09); for (let i = 0; i <= L; i += 1.8) b.beam('#dfe5ea', [x, h * i / L, z1 - i], [x, h * i / L + 1, z1 - i], .03); } }
+  if (!across) for (let i = 6; i < L; i += 7) for (const x of [x0, x1]) b.cyl('#dfe5ea', .09, .11, h * i / L, x, h * i / L / 2, z1 - i, 8);
+}
+// Handrail along the edge of a deck. Jump over it if you dare.
+export function edge(b, x0, z0, x1, z1, y) { railBox(Math.min(x0, x1) - .06, Math.min(z0, z1) - .06, Math.max(x0, x1) + .06, Math.max(z0, z1) + .06); for (const k of [.55, 1.05]) b.beam('#f2c230', [x0, y + k, z0], [x1, y + k, z1], .04); const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.3)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; b.beam('#dfe5ea', [x, y, z], [x, y + 1.05, z], .035); } }
+
 export const BINS = [[-9, 30], [9, 4], [-16, -19], [-16, -46], [-23, -101.5], [-8, -101.5], [34, -14], [44, -60], [-27, 31.6], [-64, 17], [-92, -4], [72, -100], [112, -112]];
 export const BENCHES = [[-9, 20, Math.PI / 2], [9, 20, -Math.PI / 2], [-9, 9, Math.PI / 2], [-15.6, -23, Math.PI / 2], [-15.6, -50, Math.PI / 2], [42, -38, Math.PI / 2], [-28, -102.6, 0], [-66, 32, Math.PI], [-84, -6, 0], [90, -101.5, 0], [120, -112, 0]];
 // The park is lit by its sky, so nothing is drawn before the sky is here.
 const sky = await new THREE.TextureLoader().loadAsync('./assets/tex/sky.webp').catch(() => null);
 // Pools are real hollows: rz = depth of the oval, d = how deep the middle is.
 export const POOLS = [{ id: 'raindance', x: 80, z: -84, r: 8, rz: 8, d: .2 }, { id: 'rainy', x: 101, z: -64, r: 7, rz: 7, d: .5 }, { id: 'splash', x: 101, z: -86, r: 8, rz: 8, d: 1 }, { id: 'waterfall', x: 138, z: -196, r: 8, rz: 8, d: 1.3 }, { id: 'wavepool', x: 131, z: -80, r: 17, rz: 14, d: 1.4 }];
-export function floorAt(x, z) { for (const p of POOLS) { const k = Math.hypot((x - p.x) / p.r, (z - p.z) / p.rz); if (k < 1) return -p.d * Math.min(1, (1 - k) / .45); } return 0; }
+// Floors above the ground: {x0,z0,x1,z1,h} flat, with to = the height at the far end (z0, or x0 when across) for stairs, or {x,z,r,h} round.
+export const DECKS = [];
+export function floorAt(x, z, y = 0) { // y = how high you are now: you do not pop up through a floor above your head
+  let top = null;
+  for (const d of DECKS) { if (d.r ? Math.hypot(x - d.x, z - d.z) > d.r : x < d.x0 || x > d.x1 || z < d.z0 || z > d.z1) continue; const h = d.to === undefined ? d.h : d.h + (d.to - d.h) * (d.across ? (d.x1 - x) / (d.x1 - d.x0) : (d.z1 - z) / (d.z1 - d.z0)); if (h <= y + .75 && (top === null || h > top)) top = h; }
+  if (top !== null) return top;
+  for (const p of POOLS) { const k = Math.hypot((x - p.x) / p.r, (z - p.z) / p.rz); if (k < 1) return -p.d * Math.min(1, (1 - k) / .45); } return 0; }
 export const LAKES = [[8, -39, 17, 19], [20, -84, 25, 16], [0, 14, 4.8, 4.8]];
 export const STALL = { x: 14.5, z: 1 };
 export const BOUNDS = { x0: -142, x1: 154, z0: -242, z1: 74 };
@@ -173,14 +224,11 @@ export function buildWorld(scene) {
   rail(-15, 46, -15, 54.5); rail(-13, 47.8, -13, 54.5);
 
   // ---------- water ----------
-  const ripple = paint((g, w) => { const im = g.createImageData(w, w), H = (x, y) => Math.sin(x * .0491 + Math.sin(y * .0245) * 2) + Math.sin(y * .0736 + Math.sin(x * .0491) * 1.6) + .6 * Math.sin((x + y) * .1227); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; im.data[i] = 128 + (H(x - 1, y) - H(x + 1, y)) * 110; im.data[i + 1] = 128 + (H(x, y - 1) - H(x, y + 1)) * 110; im.data[i + 2] = 255; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); }, 256);
-  ripple.colorSpace = THREE.NoColorSpace;
-  const water = new THREE.MeshStandardMaterial({ color: '#1f7f95', roughness: .07, metalness: .25, normalMap: ripple, normalScale: new THREE.Vector2(.45, .45) });
-  moving.push(dt => { ripple.offset.x += dt * .02; ripple.offset.y += dt * .013; });
+  const water = waterMat('#0d5a63', '#2f9a93', 1); moving.push(dt => { tide.value += dt; });
   const lake = (x, z, rx, rz, y, kerb, m = 'path') => {
-    const g = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2).scale(rx, 1, rz), p = g.attributes.position; for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) / 5, p.getZ(i) / 5);
+    const g = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2).scale(rx, 1, rz), p = g.attributes.position; for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) / rx, p.getZ(i) / rz);
     const w = new THREE.Mesh(g, water); w.position.set(x, y, z); w.receiveShadow = true; scene.add(w);
-    if (kerb) { circle(x, z, rx + .35, .7, rz + .35); b.use(m).add(new THREE.TorusGeometry(1, .5 / rx, 8, 72).rotateX(Math.PI / 2).scale(rx + .1, rx * 1.1, rz + .1), kerb, x, .12, z); }
+    if (kerb) { circle(x, z, rx + .35, .7, rz + .35); if (x === 8) circles.at(-1).door = [-10.4, -39.1, -5.3, -36.9]; b.use(m).add(new THREE.TorusGeometry(1, .5 / rx, 8, 72).rotateX(Math.PI / 2).scale(rx + .1, rx * 1.1, rz + .1), kerb, x, .12, z); }
   };
   lake(8, -39, 17, 19, .13, '#f2a7bd', 'wall'); lake(20, -84, 25, 16, .13, '#f4ead8', 'stone');
 

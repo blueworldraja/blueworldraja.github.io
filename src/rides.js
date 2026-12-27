@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { Batch, sign } from './world.js';
-import { box } from './collide.js';
+import { Batch, sign, wayIn, stairs, edge, DECKS } from './world.js';
+import { box, circle, rail } from './collide.js';
 import { frames, place, speedAt, length, crest, N } from './track.js';
 import { clamp } from './state.js';
 
@@ -10,14 +10,14 @@ const seat = (parent, x, y, z, ry) => { const s = new THREE.Object3D(); s.positi
 export const YARDS = [];
 export function yard(scene, name, sub, x0, z0, x1, z1, gx) { // fence, entrance booth and name board; front faces +z
   const b = new Batch('metal'), side = (ax, az, bx, bz) => {
-    box(Math.min(ax, bx) - .12, Math.min(az, bz) - .12, Math.max(ax, bx) + .12, Math.max(az, bz) + .12, 1.2);
+    rail(Math.min(ax, bx) - .12, Math.min(az, bz) - .12, Math.max(ax, bx) + .12, Math.max(az, bz) + .12);
     const n = Math.round(Math.hypot(bx - ax, bz - az) / 1.6);
     for (let i = 0; i <= n; i++) b.box(i % 2 ? '#e8503a' : '#f7f1e0', .12, 1.2, .12, ax + (bx - ax) * i / n, .6, az + (bz - az) * i / n);
     for (const y of [.4, 1.1]) b.beam('#f2c230', [ax, y, az], [bx, y, bz], .045);
   };
-  YARDS.push([x0, z0, x1, z1]); side(x0, z1, x1, z1); side(x0, z0, x1, z0); side(x0, z0, x0, z1); side(x1, z0, x1, z1);
+  YARDS.push([x0, z0, x1, z1]); side(x0, z1, gx - 2.6, z1); side(gx + 2.6, z1, x1, z1); side(x0, z0, x1, z0); side(x0, z0, x0, z1); side(x1, z0, x1, z1);
   for (const s of [-1, 1]) { box(gx + s * 2.6 - .2, z1 - .2, gx + s * 2.6 + .2, z1 + .2, 4); b.box('#2b6cb0', .3, 4.4, .3, gx + s * 2.6, 2.2, z1); }
-  scene.add(b.mesh(), sign(sub ? [name, sub] : [name], 5.6, 1.5, '#0b3d91', '#ffffff', gx, 3.8, z1 + .2));
+  wayIn(scene, gx, z1, false, 4); scene.add(b.mesh(), sign(sub ? [name, sub] : [name], 5.6, 1.5, '#0b3d91', '#ffffff', gx, 3.8, z1 + .2));
 }
 
 export function buildRides(scene) {
@@ -27,7 +27,7 @@ export function buildRides(scene) {
     const X = -38, Z = -58, Y = 17, R = 14, M = 12, rotor = new THREE.Group(), b = new Batch('metal'), r = new Batch('metal');
     yard(scene, 'AMPHIDO EYE', 'GIANT WHEEL', -55, -64, -21, -52, X);
     rotor.position.set(X, Y, Z); scene.add(rotor);
-    for (const z of [-1.9, 1.9]) for (const x of [-7, 7]) b.beam('#e9edf2', [X, Y, Z + z], [X + x, 0, Z + z * 1.5], .28);
+    for (const z of [-1.9, 1.9]) for (const x of [-7, 7]) b.beam('#e9edf2', [X, Y, Z + z], [X + x, 0, Z + z * 1.5], .28), circle(X + x, Z + z * 1.5, .4, 3);
     b.beam('#c8503a', [X, Y, Z - 2.2], [X, Y, Z + 2.2], .55); scene.add(b.mesh());
     for (const z of [-1.2, 1.2]) {
       r.add(new THREE.TorusGeometry(R, .13, 8, 72), '#e9edf2', 0, 0, z).add(new THREE.TorusGeometry(R * .55, .09, 8, 48), '#e9edf2', 0, 0, z);
@@ -65,7 +65,7 @@ export function buildRides(scene) {
   { // pirate ship
     const X = -38, Z = -30, Y = 13.4, LEN = 10.6, b = new Batch('metal'), s = new Batch('metal'), swing = new THREE.Group();
     yard(scene, 'COLUMBUS', '', -56.5, -36, -19.5, -24, X);
-    for (const z of [-2.7, 2.7]) for (const x of [-6.5, 6.5]) b.beam('#f0b429', [X, Y, Z + z], [X + x, 0, Z + z * 1.25], .3);
+    for (const z of [-2.7, 2.7]) for (const x of [-6.5, 6.5]) b.beam('#f0b429', [X, Y, Z + z], [X + x, 0, Z + z * 1.25], .3), circle(X + x, Z + z * 1.25, .45, 3);
     b.beam('#7a2e1d', [X, Y, Z - 3], [X, Y, Z + 3], .4).box('#8a7a68', 12, .35, 5, X, .18, Z); scene.add(b.mesh());
     swing.position.set(X, Y, Z); scene.add(swing);
     const sh = new THREE.Shape(); sh.moveTo(-5.4, 2.1); sh.quadraticCurveTo(-4, -1.3, 0, -1.3); sh.quadraticCurveTo(4, -1.3, 5.4, 2.1); sh.lineTo(4.6, 1.2); sh.quadraticCurveTo(3, 0, 0, 0); sh.quadraticCurveTo(-3, 0, -4.6, 1.2);
@@ -102,8 +102,10 @@ export function buildRides(scene) {
     for (let i = 0; i < N; i += 14) { // columns, only where they do not cut through another piece of track
       const f = frames[i], p = f.p; if (f.up.y < .75 || p.y < 1.8) continue;
       if (frames.some(g => g.p.y < p.y - 1.5 && Math.hypot(g.p.x - p.x, g.p.z - p.z) < 2.2)) continue;
-      b.beam('#e6e9ee', [p.x, 0, p.z], [p.x - f.up.x * .5, p.y - .5, p.z - f.up.z * .5], .15); b.cyl('#9a958a', .45, .5, .3, p.x, .15, p.z, 10);
+      b.beam('#e6e9ee', [p.x, 0, p.z], [p.x - f.up.x * .5, p.y - .5, p.z - f.up.z * .5], .15); b.cyl('#9a958a', .45, .5, .3, p.x, .15, p.z, 10); circle(p.x + DX, p.z + DZ, .35, 3);
     }
+    for (let i = 0; i < N; i += 5) { const p = frames[i].p; if (p.y < 1.9 && p.z < -43) circle(p.x + DX, p.z + DZ, .9, 1); } // low track: walk round it
+    box(-18 + DX, -42.9 + DZ, 6 + DX, -42.7 + DZ, 1.2); DECKS.push({ x0: -18 + DX, x1: 6 + DX, z0: -42.8 + DZ, z1: -40.35 + DZ, h: 1.5 }); { const q = new Batch('metal'); stairs(q, -6 + DX, -40.4 + DZ, -2 + DX, -39 + DZ, 1.5, '#cdbfa6'); edge(q, -18 + DX, -40.35 + DZ, -6 + DX, -40.35 + DZ, 1.5); edge(q, -2 + DX, -40.35 + DZ, 6 + DX, -40.35 + DZ, 1.5); edge(q, -18 + DX, -40.35 + DZ, -18 + DX, -42.8 + DZ, 1.5); edge(q, 6 + DX, -40.35 + DZ, 6 + DX, -42.8 + DZ, 1.5); scene.add(q.mesh()); }
     b.box('#cdbfa6', 24, 1.5, 2.6, -6, .75, -41.6).box('#c8503a', 25, .3, 7, -6, 6.4, -43); // platform and roof
     for (const x of [-17.5, -6, 5.5]) b.cyl('#f0e4c8', .18, .18, 6.4, x, 3.2, -40.6).cyl('#f0e4c8', .18, .18, 6.4, x, 3.2, -46.2);
     at.add(b.mesh());
@@ -115,7 +117,7 @@ export function buildRides(scene) {
       c.add(g.mesh()); at.add(c); cars.push(c); seats.push(seat(c, .36, .84, -.34, 0), seat(c, -.36, .84, -.34, 0));
     }
     const S = .03;
-    rides.push({ id: 'coaster', name: 'ROLLER COASTER', door: new THREE.Vector3(-4 + DX, 0, -37.6 + DZ), view: new THREE.Vector3(-4 + DX, 14, -34 + DZ), u: S, v: 0, wait: 0, seats, start() { this.u = S; this.v = 0; },
+    rides.push({ id: 'coaster', name: 'ROLLER COASTER', door: new THREE.Vector3(-4 + DX, 0, -37.6 + DZ), top: new THREE.Vector3(-4 + DX, 1.5, -41.6 + DZ), view: new THREE.Vector3(-4 + DX, 14, -34 + DZ), u: S, v: 0, wait: 0, seats, start() { this.u = S; this.v = 0; },
       update(dt, player) {
         const left = Math.max(0, 1 + S - this.u) * length, mid = this.u - 3.9 / length;
         const want = Math.min(speedAt(mid % 1), Math.sqrt(5 * left) + .15);
