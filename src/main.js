@@ -670,4 +670,4 @@ if (TOUCH) { // left thumb moves, right thumb looks
 addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { carts, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };

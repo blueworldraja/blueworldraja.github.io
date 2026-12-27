@@ -108,7 +108,8 @@ export function startMasti(c) {
   const E1 = { x: 0, y: 1.55, z: 0 }, E2 = { x: 0, y: 1.4, z: 0 }, line = p => { E1.x = p.pos.x; E1.z = p.pos.z; E2.x = me.pos.x; E2.z = me.pos.z; return camReach(E1, E2) === 1; };
   const outside = () => /walk|act|sit|boarding|queue|murga|drive/.test(g.mode);
   function sees(p, far, cone) { if (me.pose === 'duck') far *= .55; const dx = me.pos.x - p.pos.x, dz = me.pos.z - p.pos.z, d = Math.hypot(dx, dz); return outside() && d < far && (!cone || d < 2 || (dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw)) / d > .5) && line(p); }
-  function chase(p) { if (p.chase) return; p.chase = { t: 0, lost: 0, think: 0, aim: null }; p.goal = null; p.alert = 1; }
+  let mercy = -9; // after a fine they leave you alone for a moment
+  function chase(p) { if (p.chase || time < mercy) return; p.chase = { t: 0, lost: 0, think: 0, aim: null }; p.goal = null; p.alert = 1; }
   // Wanted stars: hitting people fills them, more stars bring more and faster guards, and they only fade while nobody is on your tail.
   let heatT = -9, sendT = 0, fled = false; const stars5 = () => Math.floor(g.wanted + .001);
   function heat(n) {
@@ -185,7 +186,7 @@ export function startMasti(c) {
     g.rate = Math.max(1, stars5()); staff.forEach(calm); endSmoke(false); g.mode = 'caught'; g.vel.set(0, 0, 0); me.pose = 'idle'; g.by = p; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); turn(me, Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z), 1); p.wait = 30; p.goal = null; p.talk = 3;
     $('caughtwhy').textContent = why; $('payfine').textContent = `Pay the ₹${200 * g.rate} fine`; $('paybribe').textContent = `Slip him ₹${100 * g.rate}`; $('payfine').disabled = g.money < 200 * g.rate; $('paybribe').disabled = g.money < 100 * g.rate; $('caught').hidden = false; g.freePointer = true; document.exitPointerLock?.(); audio.sfx('fail'); say('caught', null, true); $(g.money < 200 * g.rate ? 'bemurga' : 'payfine').focus({ preventScroll: true });
   }
-  function done(mode = 'walk') { $('caught').hidden = true; g.freePointer = false; g.mode = mode; g.crime = 0; if (g.by) g.by.wait = 3; if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); hud(); }
+  function done(mode = 'walk') { $('caught').hidden = true; g.freePointer = false; g.mode = mode; g.crime = 0; mercy = time + 9; if (g.by) g.by.wait = 3; if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); hud(); }
   const empty = () => { g.bag = { cig: 0, gutka: 0, bottle: 0 }; g.chew = 0; }, fine = n => { n = Math.min(n, g.money); g.money -= n; empty(); };
   $('payfine').onclick = () => { fine(200 * g.rate); audio.sfx('coin'); toast(`₹${200 * g.rate} fine. Your things are gone too`); done(); };
   $('paybribe').onclick = () => { g.money -= 100 * g.rate; if (Math.random() < .6) { audio.sfx('coin'); say('bribe_ok', null, true); toast('He saw nothing'); } else { say('bribe_no', null, true); fine(200); toast('Wrong man! ₹200 more'); } done(); };
