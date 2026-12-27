@@ -25,15 +25,16 @@ export function buildCarts(scene) {
 function place(c, solid) { c.root.position.set(c.x, 0, c.z); c.root.rotation.y = c.yaw; c.cols.forEach((q, i) => { const k = i ? -.75 : .65; q.x = solid ? c.x + Math.sin(c.yaw) * k : 1e5; q.z = solid ? c.z + Math.cos(c.yaw) * k : 1e5; }); }
 
 export function startCarts({ g, me, friends, crowd, staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw }) {
+  let station = 1; const NAMES = ['Radio off', 'Dhol FM', 'Desi Disco', 'Purani Yaadein'];
   let hornT = 0, sayT = 0, near0 = 0; const patrol = model('#f4f6f8', true); patrol.visible = false; scene.add(patrol); let cop = null;
   const spot = (c, i) => { const [x, y, z] = SEATS[i], s = Math.sin(c.yaw), k = Math.cos(c.yaw); return [c.x + x * k + z * s, y - .92, c.z - x * s + z * k]; };
   const put = (p, c, i) => { p.pos.set(...spot(c, i)); p.yaw = c.yaw; p.root.rotation.y = c.yaw; p.pose = 'sit'; p.speed = 0; };
   function enter(c) {
     g.cart = c; g.mode = 'drive'; g.hop = false; g.vel.set(0, 0, 0); c.v = 0; g.yaw = c.yaw + Math.PI; g.pitch = -.14; c.crew = friends.filter(f => f.root.parent === scene && !f.held && !f.scene && !f.fight && !(f.stun > 0) && f.pos.distanceTo(me.pos) < 9).slice(0, 3); for (const f of c.crew) { f.held = true; f.route = []; }
-    place(c, false); audio.sfx('door'); toast('Drive with the move keys'); say('cart_in', null, true); if (!c.mine) { c.mine = true; masti.event('cart'); score(20, 'Free ride!'); } masti.crime(3, 'You took a park cart.');
+    place(c, false); audio.sfx('door'); audio.radio(station); toast('Drive with the move keys'); say('cart_in', null, true); if (!c.mine) { c.mine = true; masti.event('cart'); score(20, 'Free ride!'); } masti.crime(3, 'You took a park cart.');
   }
   function leave() {
-    const c = g.cart; if (!c) return; g.cart = null; c.v = 0; place(c, true); audio.motor(0); if (g.mode === 'drive') g.mode = 'walk';
+    const c = g.cart; if (!c) return; g.cart = null; c.v = 0; place(c, true); audio.motor(0); audio.radio(0); if (g.mode === 'drive') g.mode = 'walk';
     [me, ...c.crew].forEach((p, i) => { const s = i % 2 ? 1 : -1; p.pos.set(c.x + Math.cos(c.yaw) * 1.5 * s + Math.sin(c.yaw) * (i > 1 ? -1 : .3), 0, c.z - Math.sin(c.yaw) * 1.5 * s + Math.cos(c.yaw) * (i > 1 ? -1 : .3)); p.held = false; p.ok = null; p.pose = 'idle'; settle(p, .35); }); c.crew = [];
   }
   g.leaveCart = leave;
@@ -63,6 +64,7 @@ export function startCarts({ g, me, friends, crowd, staff, scene, keys, stick, c
   return {
     step(dt) { if (g.cart) drive(dt); stepPatrol(dt); for (const p of [...crowd, ...staff, ...friends]) { if (p.dodge > 0) p.dodge -= dt; if (p.slide) { const s = p.slide; p.pos.x += s.x * dt; p.pos.z += s.z * dt; s.x *= Math.exp(-dt * 3); s.z *= Math.exp(-dt * 3); settle(p); if (Math.hypot(s.x, s.z) < .3) p.slide = null; } } },
     action(near) { if (g.mode === 'drive') return ['Get out', leave]; if (g.mode !== 'walk' || g.carry || g.water) return null; const c = carts.find(c => near(c.x, c.z, 2.1)); return c ? ['Drive the cart', () => enter(c)] : null; },
+    tuned: () => station > 0, radio() { station = (station + 1) % 4; audio.radio(station); audio.sfx('click'); toast(NAMES[station]); },
     horn() { if (hornT > 0) return; hornT = .5; audio.sfx('beep'); for (const p of crowd) if (!p.home && p.pos.distanceTo(me.pos) < 9 && !(p.stun > 0)) { const c = g.cart, b = (p.pos.x - c.x) * Math.cos(c.yaw) - (p.pos.z - c.z) * Math.sin(c.yaw), e = Math.sign(b) || 1; p.goal = { x: p.pos.x + Math.cos(c.yaw) * e * 2.5, z: p.pos.z - Math.sin(c.yaw) * e * 2.5 }; p.left = 1.5; } },
   };
 }

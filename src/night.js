@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { LAMPS, SIGNS, RINGS, nightWindows } from './world.js';
 
-const glowMap = (() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(.18, '#ffffffc0'); g.addColorStop(.5, '#ffffff30'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+export const glowMap = (() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = c.height = 64; const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(.18, '#ffffffc0'); g.addColorStop(.5, '#ffffff30'); g.addColorStop(1, '#fff0'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const NEON = ['#ff3b5c', '#ffd23f', '#37b6ff', '#3dff9a', '#ff6af0', '#ff8a2a'];
 // One cloud of round lights; the shader lets them twinkle and run, so nothing is worked out per bulb.
 function bulbs(list, size) {

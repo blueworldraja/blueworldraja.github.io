@@ -93,6 +93,21 @@ function tune() { // small original mela tune, louder near the plaza
     }
   }, 150);
 }
+// ---------- three radio stations for the battery cart, all original ----------
+let radioG, radioN = 0, radioI = 0, radioAt = 0;
+export function radio(n) {
+  radioN = n; if (!ctx) return; if (!radioG) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 130; radioG = ctx.createGain(); radioG.gain.value = 0; radioG.connect(f).connect(master); setInterval(playRadio, 120); } radioG.gain.setTargetAtTime(n ? .55 : 0, ctx.currentTime, .1); radioI = 0; radioAt = ctx.currentTime + .1;
+}
+const TUNES = [[0, 1, 4, 5, 4, 1, 0, null, 5, 7, 8, 7, 5, 4, 1, 0], [0, null, 3, 5, null, 7, 5, 3, 10, null, 7, 5, 3, 5, 3, 0], [0, null, 4, null, 7, 9, 7, null, 5, null, 4, 2, 0, null, -3, null]];
+function playRadio() {
+  if (!radioN) return; if (ctx.currentTime > radioAt + 1) radioAt = ctx.currentTime + .1; const b = [.125, .122, .21][radioN - 1], R = radioG;
+  for (; radioAt < ctx.currentTime + .4; radioAt += b, radioI++) {
+    const i = radioI % 16, bar = (radioI / 16 | 0) % 8, t = radioAt, lift = bar > 3 ? 5 : 0, hit = (f, len, v) => { const n = noise('bandpass', f, 1.2, t + len, R); n.g.gain.setValueAtTime(v, t); n.g.gain.exponentialRampToValueAtTime(.001, t + len); }, thud = (f, len, v) => tone('sine', f, t, len, v, R).frequency.exponentialRampToValueAtTime(f * .5, t + len);
+    if (radioN === 1) { if ([0, 3, 6, 8, 11, 14].includes(i)) thud(110, .2, .55); if ([2, 4, 7, 10, 12, 13, 15].includes(i)) hit(1700, .06, .5); if (i % 4 === 0) hit(6000, .05, .25); const n = TUNES[0][(i + bar * 2) % 16]; if (n !== null && bar % 4 !== 3) tone('sawtooth', 440 * 2 ** ((n + lift) / 12), t, .16, .1, R); }
+    if (radioN === 2) { if (i % 4 === 0) thud(125, .18, .7); if (i % 8 === 4) hit(1900, .13, .5); if (i % 4 === 2) hit(7500, .06, .4); tone('sawtooth', (i % 4 === 2 ? 2 : 1) * 73.4 * 2 ** ([0, 0, 3, 5][bar % 4] / 12), t, .1, .16, R); const n = TUNES[1][i]; if (n !== null && bar > 1) tone('square', 587 * 2 ** (n / 12), t, .15, .06, R); if (i === 0) for (const k of [0, 3, 7]) tone('triangle', 293.7 * 2 ** (([0, 0, 3, 5][bar % 4] + k) / 12), t, 1.6, .07, R); }
+    if (radioN === 3) { const n = TUNES[2][(i + (bar % 2) * 3) % 16]; if (n !== null) { const o = tone('triangle', 392 * 2 ** ((n + (bar > 5 ? 7 : 0)) / 12), t, .5, .26, R); o.frequency.setTargetAtTime(o.frequency.value * 1.012, t + .15, .08); } if (i % 6 === 0) thud(98, .3, .4); if (i % 6 === 2 || i % 6 === 4) hit(900, .07, .22); if (i % 6 === 0) for (const k of [0, 4, 7]) tone('sine', 196 * 2 ** ((k + [0, 5, 7, 0][bar % 4]) / 12), t, 1.2, .07, R); }
+  }
+}
 // ---------- what you hear inside the shows ----------
 // Every hall has its own music, and every stage in it adds its own sounds. All made here, a sixteenth of a bar at a time.
 let hall, hallIn, hallNow = null, hallStage = 0, hallI = 0, hallAt = 0;

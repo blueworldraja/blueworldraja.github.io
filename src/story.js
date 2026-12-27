@@ -1,6 +1,9 @@
 // Missions: walk into the yellow light, do the job, get paid. Ten of them make you Blue World Ka Raja; after that, delivery jobs without end.
 import * as THREE from 'three';
 import { Batch } from './world.js';
+import { CARTS } from './decor.js';
+import { STALLS } from './fair.js';
+import { LAND } from './more.js';
 
 // A step is one of: at (go there), ev (something happens n times), test (a state of the game). secs is the time for that step.
 export const MISSIONS = [
@@ -16,7 +19,7 @@ export const MISSIONS = [
   { name: 'Blue World Ka Raja', from: [0, 10], pay: 2000, steps: [{ t: 'Get into a battery cart', test: g => g.mode === 'drive' }, { t: 'Drive to the castle', at: [20, -58], r: 7, cart: true, secs: 60 }, { t: 'Dance for your people (N)', ev: 'dance', n: 1 }] },
 ];
 
-export function startStory({ g, me, friends, crowd, scene, spots, say, toast, score, hud, later, audio, $, saved, party, rides }) {
+export function startStory({ g, me, friends, crowd, scene, spots, say, toast, score, hud, later, audio, $, saved, party, rides, carts }) {
   const s = g.story = { i: 0, m: null, k: 0, n: 0, left: 0, rest: 4 }, near = ([x, z]) => spots.reduce((a, b) => Math.hypot(a.x - x, a.z - z) < Math.hypot(b.x - x, b.z - z) ? a : b);
   const fade = document.createElement('canvas'); fade.width = 1; fade.height = 64; { const c = fade.getContext('2d'), q = c.createLinearGradient(0, 0, 0, 64); q.addColorStop(0, '#0000'); q.addColorStop(1, '#fff'); c.fillStyle = q; c.fillRect(0, 0, 1, 64); }
   const light = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 36, 1, true), new THREE.MeshBasicMaterial({ color: '#ffb400', map: new THREE.CanvasTexture(fade), transparent: true, opacity: 1, side: THREE.DoubleSide, depthWrite: false, fog: false })); light.visible = false; light.renderOrder = 3; scene.add(light);
@@ -33,7 +36,10 @@ export function startStory({ g, me, friends, crowd, scene, spots, say, toast, sc
     if (s.i < MISSIONS.length && ++s.i === MISSIONS.length) { s.wearCrown(); party(20); crowd.forEach(p => { if (p.pos.distanceTo(me.pos) < 30) { p.goal = null; p.wait = 15; p.dancing = 15; } }); later(() => { big(`${$('who').textContent === 'You' ? 'You are' : $('who').textContent + ' is'} Blue World ${me.look.woman ? 'Ki Rani' : 'Ka Raja'}!`, 'All 10 missions done. Parcel jobs are open'); say('win', null, true); }, 4); } hud(); save();
   }
   function fail(why) { s.m = null; s.rest = 5; audio.sfx('fail'); big('Mission failed', why, true); later(() => say('mission_fail', null, true), 1); hud(); }
-  const target = () => { const q = step(); if (q) return q.at ? { ...near(q.at), r: q.r } : null; return g.inside && s.rest <= 0 ? { ...near(job().from), r: 1.5, start: true } : null; };
+  // no fixed place: point the map at the nearest thing that will do
+  const close = l => { const p = l.map(o => o.door || o).sort((a, b) => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) - Math.hypot(b.x - me.pos.x, b.z - me.pos.z))[0]; return p ? { x: p.x, z: p.z, hint: true } : null; };
+  const guide = q => q.ev === 'snack' ? close(CARTS) : q.ev === 'fair' ? close(STALLS) : q.ev === 'selfie' ? close(LAND.filter(l => !l.note && !l.bear && !g.done2.has(l.name))) : q.ev?.startsWith('ride:') ? close(rides.filter(r => r.id === q.ev.slice(5))) : /cart/.test(q.t) ? close(carts) : null;
+  const target = () => { const q = step(); if (q) return q.at ? { ...near(q.at), r: q.r } : guide(q); return g.inside && s.rest <= 0 ? { ...near(job().from), r: 1.5, start: true } : null; };
   // ---------- keep the progress on this device ----------
   let last = ''; const save = () => { if (!g.ticket) return; const t = JSON.stringify({ money: g.money, points: g.points, done: [...g.done], i: s.i }); if (t !== last) saved('park', last = t); };
   s.load = () => { try { const d = JSON.parse(saved('park')); if (!d) return false; g.money = Math.max(1500, +d.money || 0); g.points = Math.max(0, +d.points || 0); g.done = new Set((Array.isArray(d.done) ? d.done : []).filter(id => rides.some(r => r.id === id))); g.won = g.done.size === rides.length; s.i = Math.min(MISSIONS.length, Math.max(0, d.i | 0)); s.wearCrown(); return s.i > 0 || g.done.size > 0; } catch { return false; } };
@@ -42,10 +48,10 @@ export function startStory({ g, me, friends, crowd, scene, spots, say, toast, sc
     target, get line() { const q = step(); return q ? `${q.t}${q.n > 1 ? ` ${s.n}/${q.n}` : ''}${q.secs ? ` (${Math.max(0, Math.ceil(s.left))} s)` : ''}` : null; }, get number() { return s.i < MISSIONS.length ? `Mission ${s.i + 1} of ${MISSIONS.length}` : 'Parcel job'; }, load: s.load,
     event(k) { const q = step(); if (q?.ev === k && ++s.n >= q.n) next(); else if (q?.ev === k) hud(); },
     step(dt, time) {
-      if ((saveT -= dt) < 0) { saveT = 4; save(); } if (s.rest > 0 && !s.m && (s.rest -= dt) <= 0) hud(); const q = step(), to = target();
+      if ((saveT -= dt) < 0) { saveT = 4; save(); } if (s.rest > 0 && !s.m && (s.rest -= dt) <= 0) hud(); const q = step(), to = target(), spot = to && !to.hint;
       if (q && /murga|dead/.test(g.mode) || q && !$('caught').hidden) return fail(g.mode === 'dead' ? 'You are out' : 'You got caught');
       if (q?.secs) { s.left -= dt; if (Math.ceil(s.left) !== s.old) { s.old = Math.ceil(s.left); hud(); if (s.old <= 5 && s.old > 0) audio.sfx('click'); } if (s.left <= 0) return fail('Too late'); }
-      light.visible = beam.visible = !!to && g.mode !== 'ride'; if (to) { const r = to.r, P = me.pos; light.position.set(to.x, .8, to.z); light.scale.set(r * (1 + Math.sin(time * 3) * .04), 1.7, r * (1 + Math.sin(time * 3) * .04)); beam.position.set(to.x, 13, to.z); beam.visible = Math.hypot(P.x - to.x, P.z - to.z) > 12;
+      light.visible = beam.visible = !!spot && g.mode !== 'ride'; if (spot) { const r = to.r, P = me.pos; light.position.set(to.x, .8, to.z); light.scale.set(r * (1 + Math.sin(time * 3) * .04), 1.7, r * (1 + Math.sin(time * 3) * .04)); beam.position.set(to.x, 13, to.z); beam.visible = Math.hypot(P.x - to.x, P.z - to.z) > 12;
         if (q && Math.hypot(P.x - to.x, P.z - to.z) < r && (q.cart ? g.mode === 'drive' : /walk|drive/.test(g.mode))) return next(); }
       if (q?.test?.(g)) next();
     },
