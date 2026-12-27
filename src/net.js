@@ -5,14 +5,16 @@ const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', PREFIX = 'bluwrld-knp-', MAX 
 const random = n => Array.from(crypto.getRandomValues(new Uint32Array(n)), v => LETTERS[v % LETTERS.length]).join('');
 export const cleanCode = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const POSES = ['idle', 'walk', 'sit', 'scream', 'dance', 'vomit', 'fall', 'swim', 'fly', 'lift', 'pull', 'shock', 'cover', 'laugh', 'murga', 'jump', 'duck', 'guard'];
+const HITS = ['slap', 'punch', 'kick'];
 // Messages come from someone else's computer: keep only known fields with sane values, else drop the message.
 export function cleanMessage(m, heroes) {
   if (!m || typeof m !== 'object') return null;
   const i = String(m.i ?? '').slice(0, 12), num = (v, a) => Number.isFinite(v) && Math.abs(v) <= a, str = v => typeof v === 'string' ? v.slice(0, 20) : null;
   if (m.t === 's') return num(m.x, 400) && num(m.y, 60) && num(m.z, 400) && num(m.w, 1e4) && num(m.v, 30) && Number.isInteger(m.h) && m.h >= 0 && m.h < heroes && POSES.includes(m.p)
-    ? { t: 's', i, n: (str(m.n) || 'Player').trim().slice(0, 14) || 'Player', h: m.h, x: m.x, y: m.y, z: m.z, w: m.w, v: m.v, p: m.p, r: str(m.r) } : null;
+    ? { t: 's', i, n: (str(m.n) || 'Player').trim().slice(0, 14) || 'Player', h: m.h, x: m.x, y: m.y, z: m.z, w: m.w, v: m.v, p: m.p, r: str(m.r), c: m.c === 1 ? 1 : 0, e: Number.isInteger(m.e) && m.e >= 0 && m.e < 16 ? m.e : 0 } : null;
   if (m.t === 'board') return str(m.r) ? { t: 'board', i, r: str(m.r) } : null;
   if (m.t === 'pant' || m.t === 'five') return str(m.to) ? { t: m.t, i, to: str(m.to) } : null;
+  if (m.t === 'hit') return HITS.includes(m.k) ? { t: 'hit', i, to: str(m.to), k: m.k } : null;
   if (m.t === 'splash') return num(m.x, 400) && num(m.z, 400) ? { t: 'splash', i, x: m.x, z: m.z } : null;
   if (m.t === 'bye' || m.t === 'full' || m.t === 'hi') return { t: m.t, i };
   return null;

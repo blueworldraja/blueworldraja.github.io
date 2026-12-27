@@ -161,7 +161,9 @@ export function startMasti(c) {
   function panic(at, r) { for (const p of crowd) if (p !== at && !p.home && !p.fight && !p.thief && !p.held && !(p.stun > 0) && p.pos.distanceTo(at.pos) < r) { if (p.who === 'ladka') { p.goal = null; p.wait = 4; p.lookAt = at; p.laugh = 3; continue; } const a = Math.atan2(p.pos.x - at.pos.x, p.pos.z - at.pos.z); for (const o of [0, .6, -.6, 1.2, -1.2]) { const t = { x: p.pos.x + Math.sin(a + o) * 9, z: p.pos.z + Math.cos(a + o) * 9 }; if (clearPath(p.pos, t)) { p.goal = t; p.left = 4; p.panic = 4; break; } } } }
   let hitT = 0, bruises = 0, bruiseT = 0; const foes = new Set();
   function strike(kind) {
-    if (time < hitT || g.hop || g.carry || g.down > 0 || g.sick > 0) return; hitT = time + .5; const p = rival(2.1); swing(me, kind);
+    if (time < hitT || g.hop || g.carry || g.down > 0 || g.sick > 0) return; hitT = time + .5; const p = rival(2.1); swing(me, kind); const pal = [...pals.values()].find(q => !q.look.woman && q.root.parent === scene && q.pos.distanceTo(me.pos) < 2.1 && ahead(q));
+    if (pal && !(p && p.pos.distanceTo(me.pos) < pal.pos.distanceTo(me.pos))) { me.yaw = Math.atan2(pal.pos.x - me.pos.x, pal.pos.z - me.pos.z); me.root.rotation.y = me.yaw; g.face = .45; c.netHit(pal.net.i, kind); return later(() => { audio.sfx(kind); pal.reel = .55; stars(pal); g.shake = .15; }, .17); }
+    c.netHit('', kind);
     if (!p) { later(() => { audio.sfx('cricket'); say('miss'); }, .5); return; }
     me.yaw = Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z); me.root.rotation.y = me.yaw; g.face = .45;
     later(() => {

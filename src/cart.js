@@ -5,7 +5,7 @@ import { blocked, circles, pushOut } from './collide.js';
 import { clamp } from './state.js';
 
 const SEATS = [[-.34, .9, .12], [.34, .9, .12], [-.34, .9, -.78], [.34, .9, -.78], [0, .9, -.78]];
-function model(col, police) {
+export function model(col, police) {
   const b = new Batch('metal'), w = [];
   b.box(col, 1.36, .3, 2.5, 0, .52, -.1).box(col, 1.3, .42, .55, 0, .78, 1.02, -.25).box('#f4f1e6', 1.2, .05, .5, 0, 1.06, .78).box('#22262c', 1.42, .1, 2.7, 0, .36, -.1);
   for (const z of [0, -.92]) b.use('plain').box('#e9ddc2', 1.24, .16, .5, 0, .82, z + .06).box('#e9ddc2', 1.24, .5, .12, 0, 1.12, z - .24, -.12); b.use('metal');

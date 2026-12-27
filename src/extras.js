@@ -38,6 +38,9 @@ export function startExtras({ g, me, friends, crowd, everyone, scene, spots, rid
     chain: ['gold chain', 900, 'spine', b => b.add(new THREE.TorusGeometry(.105, .011, 8, 30).scale(1, 1.25, 1).rotateX(-.28), '#ffc72a', 0, .4, .085).add(new THREE.CylinderGeometry(.034, .034, .012, 18).rotateX(Math.PI / 2 - .2), '#ffc72a', 0, .262, .13)],
   }, kit = {}; let owned, item = 0; try { owned = JSON.parse(saved('wear')) || {}; } catch { owned = {}; } // name → worn or not
   function dress() { for (const k in WEAR) { if (!owned[k]) { kit[k]?.removeFromParent(); continue; } if (!kit[k]) { const b = new Batch('metal'); WEAR[k][3](b); kit[k] = b.mesh(); } me.b[WEAR[k][2]].add(kit[k]); } } dress();
+  // the same things on other players, from one number: 1 glasses, 2 cap, 4 chain, 8 crown
+  const worn = () => Object.keys(WEAR).reduce((n, k, i) => n | (owned[k] ? 1 << i : 0), 0) | (g.story.crowned() ? 8 : 0);
+  function dressPal(p, mask) { if (p.mask === mask && p.maskLook === p.look) return; p.mask = mask; p.maskLook = p.look; p.kit?.forEach(m => m.removeFromParent()); p.kit = Object.keys(WEAR).flatMap((k, i) => { if (!(mask & 1 << i)) return []; const b = new Batch('metal'); WEAR[k][3](b); const m = b.mesh(); p.b[WEAR[k][2]].add(m); return [m]; }); if (mask & 8) { const m = g.story.crown(); p.b.head.add(m); p.kit.push(m); } }
   const shop = STALLS.find(s => s.id === 'shop'), atShop = () => !!shop && g.mode === 'walk' && Math.hypot(me.pos.x - shop.door.x, me.pos.z - shop.door.z) < 1.9;
 
   // ---------- cheat codes ----------
@@ -47,7 +50,7 @@ export function startExtras({ g, me, friends, crowd, everyone, scene, spots, rid
   };
   return {
     cheat(t) { const c = CODES[t.trim().toUpperCase()]; if (!c) { audio.sfx('no'); return 'No such code'; } c[1](); audio.sfx('horn'); hud(); return c[0]; }, get found() { return found.size; }, rob, all,
-    dress, atShop, shopping: () => atShop() && (item = (item + 1) % 3, true),
+    dress, worn, dressPal, atShop, shopping: () => atShop() && (item = (item + 1) % 3, true),
     action() { if (!atShop()) return null; const k = Object.keys(WEAR)[item], [name, cost] = WEAR[k], has = k in owned; return [has ? `${owned[k] ? 'Take off' : 'Put on'} the ${name}` : `Buy ${name} ₹${cost}`, () => { if (!has) { if (g.money < cost) { audio.sfx('no'); return toast('Not enough money'); } g.money -= cost; audio.sfx('coin'); score(20, 'Looking sharp!'); say('style', null, true); } owned[k] = !owned[k]; saved('wear', JSON.stringify(owned)); dress(); hud(); }]; },
     step(dt, time) {
       for (let i = 0; i < all.length; i++) { const m = all[i]; if (!m.visible) continue; m.rotation.y = time * 2 + i; if (g.mode === 'walk' && Math.abs(m.position.x - me.pos.x) < 1 && Math.abs(m.position.z - me.pos.z) < 1 && Math.abs(m.position.y - 1 - me.pos.y) < 1.4) eat(i); }

@@ -10,7 +10,7 @@ import { buildBirds } from './birds.js';
 import { startExtras } from './extras.js';
 import { startStory } from './story.js';
 import { buildFair, startFair, STALLS } from './fair.js';
-import { buildCarts, startCarts } from './cart.js';
+import { buildCarts, startCarts, model as cartModel } from './cart.js';
 import { buildDecor, CARTS, BALLOONS } from './decor.js';
 import { buildMasti, startMasti, PAAN } from './masti.js';
 import { connect, cleanCode } from './net.js';
@@ -340,6 +340,9 @@ function onNet(m) {
   if (m.t === 'splash') return splashAt(m.x, m.z, 30);
   const mine = m.to === net?.id, who = mine ? me : pals.get(m.to);
   if (m.t === 'pant' && who?.pant && (!mine || g.mode === 'walk')) { masti.pull(who, null); if (mine) toast((p?.net.n || 'Someone') + ' pulled your pants down!'); }
+  if (m.t === 'hit') {
+    if (p) { p.strike = m.k; p.strikeT = .42; } if (!who || !m.to) return; later(() => { if (mine && (me.look.woman || g.mode !== 'walk')) return; who.reel = .55; who.reelSide = Math.random() < .5 ? 1 : -1; audio.sfx(m.k); if (!mine) return; g.shake = .25; if (time > (g.hitEnd || 0)) g.hits = 0; g.hitEnd = time + 10; toast((p?.net.n || 'Someone') + ' hit you!'); if (++g.hits >= 4) { g.hits = 0; g.down = 2.4; audio.sfx('boom'); } }, .17); return;
+  }
   if (m.t === 'five') { if (mine) { g.five = .9; audio.sfx('clap'); toast('High five with ' + (p?.net.n || 'a friend')); } }
   if (m.t === 'board') { // whoever stands at the same door rides along; for everyone else the ride still starts at the same moment
     const r = rides.find(r => r.id === m.r); if (!r || g.ride === r || g.jumped === r) return;
@@ -356,12 +359,14 @@ function stepPals(dt) {
       const far = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) > 8, e = far ? 1 : 1 - Math.exp(-dt * 10); p.pos.x += (s.x - p.pos.x) * e; p.pos.y += (s.y - p.pos.y) * e; p.pos.z += (s.z - p.pos.z) * e;
       turn(p, s.w, dt); p.pose = s.p; p.speed = s.v;
     }
+    if (s.c && !r) { if (!p.cart) { p.cart = cartModel('#2f8fe0'); p.root.add(p.cart); p.cart.position.set(.34, 0, -.12); } p.cart.position.y = -p.pos.y; p.cart.visible = true; p.tag.position.y = 2.75; for (const w of p.cart.userData.wheels) w.rotation.x += (s.v || 0) * dt / .3; } else if (p.cart?.visible) { p.cart.visible = false; p.tag.position.y = 2.1; }
+    extras?.dressPal(p, s.e || 0);
     p.detail(true); p.update(dt, time);
   }
 }
-setInterval(() => { if (!net?.live) return; const r = g.mode === 'ride' ? g.ride.id : null, f = v => Math.round(v * 100) / 100; if (!r) head.copy(me.pos); else me.root.getWorldPosition(head); net.send({ t: 's', n: NAMES.player === 'You' ? 'Player' : NAMES.player, h: hero, x: f(head.x), y: f(head.y), z: f(head.z), w: f(me.yaw), v: f(me.speed || 0), p: g.mode === 'air' ? 'fly' : me.pose, r }); }, 100);
+setInterval(() => { if (!net?.live) return; const r = g.mode === 'ride' ? g.ride.id : null, f = v => Math.round(v * 100) / 100; if (!r) head.copy(me.pos); else me.root.getWorldPosition(head); net.send({ t: 's', n: NAMES.player === 'You' ? 'Player' : NAMES.player, h: hero, x: f(head.x), y: f(head.y), z: f(head.z), w: f(me.yaw), v: f(g.cart ? Math.abs(g.cart.v) : me.speed || 0), p: g.mode === 'air' ? 'fly' : me.pose, r, c: g.cart ? 1 : 0, e: extras.worn() }); }, 100);
 // ---------- things you can do ----------
-const SHOP = [['Buy tea and samosa', 40, 15], ['Buy a burger', 80, 20], ['Buy lunch', 150, 40], ['Buy juice', 40, 30], ['Buy sunglasses', 100, 0], ['Buy a photo', 50, 0]];
+const SHOP = [['Buy tea and samosa', 40, 15], ['Buy a burger', 80, 20], ['Buy lunch', 150, 40], ['Buy juice', 40, 30], ['Buy ice cream', 60, 20], ['Buy a photo', 50, 0]];
 const near = (x, z, r) => Math.hypot(x - me.pos.x, z - me.pos.z) < r;
 function action() {
   if (g.busy || g.down > 0 || g.sick > 0) return null;
@@ -573,7 +578,7 @@ function step(dt) {
   stepPals(dt);
   if (g.cart && wheels.tuned()) audio.setMusic(0); else if (g.mode !== 'ride') audio.setMusic(.32 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(g.ride?.theme ? 0 : .06); hearShow();
 }
-masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
+masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), netHit: (to, k) => net?.send({ t: 'hit', to, k }), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
 fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
 wheels = startCarts({ g, me, friends, crowd, staff: masti.staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw });
 const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; { const s = Math.floor((g.wanted || 0) + .001); $('stars').textContent = s ? '★'.repeat(s) + '☆'.repeat(5 - s) : ''; } $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
