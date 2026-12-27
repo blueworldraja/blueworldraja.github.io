@@ -692,7 +692,7 @@ addEventListener('mousemove', e => {
 addEventListener('keydown', e => { if (!g.on) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return pause(); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
 $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
-const RARE = ['KeyZ', 'KeyP', 'KeyF', 'KeyR', 'KeyN', 'KeyI', 'KeyU'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
+const RARE = ['KeyQ', 'KeyZ', 'KeyP', 'KeyF', 'KeyR', 'KeyN', 'KeyI', 'KeyU'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
 const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.ride.dark ? [] : [['KeyV', 'V', 'Outside view']]), ['KeyC', 'C', 'Close eyes', 1], ['KeyJ', 'J', 'Jump off']]
   : g.mode === 'queue' ? (g.slot > 0 ? [['KeyF', 'F', 'Push ahead']] : [])
   : g.mode === 'game' ? [['KeyE', TOUCH ? '' : 'Click', fair.label()], ['KeyJ', 'J', 'Leave']]

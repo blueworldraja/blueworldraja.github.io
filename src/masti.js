@@ -166,12 +166,24 @@ export function startMasti(c) {
     c.netHit('', kind);
     if (!p) { later(() => { audio.sfx('cricket'); say('miss'); }, .5); return; }
     me.yaw = Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z); me.root.rotation.y = me.yaw; g.face = .45;
-    later(() => {
-      if (g.mode !== 'walk' || p.pos.distanceTo(me.pos) > 2.4) return; audio.sfx(kind); panic(p, 7); p.reel = .55; p.reelSide = Math.random() < .5 ? 1 : -1; p.goal = null; stars(p); shove(p, me, kind === 'kick' ? .8 : .35); g.shake = kind === 'slap' ? .12 : .2;
+    later(() => { if (g.mode === 'walk' && p.pos.distanceTo(me.pos) <= 2.4) land(p, kind); }, .17);
+  }
+  function land(p, kind) {
+      audio.sfx(kind === 'chappal' ? 'slap' : kind); panic(p, 7); p.reel = .55; p.reelSide = Math.random() < .5 ? 1 : -1; p.goal = null; stars(p); shove(p, me, kind === 'kick' ? .8 : .35); g.shake = kind === 'slap' ? .12 : .2;
       if (!(p.hurtT > time)) p.hp = 3; p.hurtT = time + 12; p.hp -= kind === 'kick' ? 1.5 : 1; crime(2.6, 'You were fighting.'); heat(staff.includes(p) ? 1 : friends.includes(p) ? .12 : .34);
       if (p.hp <= 0) { foes.delete(p); p.fight = false; p.stun = 3.5; p.goal = null; if (p.chase) calm(p); if (!friends.includes(p)) heat(.7); audio.sfx('boom'); laughAt(p, 9, 3); later(() => say('ko', null, true), .5); score(35, 'Knocked out'); event('ko'); if (staff.includes(p)) { g.why = 'You hit a guard!'; for (const q of staff) if (q !== p && q.pos.distanceTo(p.pos) < 40) chase(q); } return; }
-      score(5, { slap: 'Chataak!', punch: 'Dhishoom!', kick: 'Dhadaam!' }[kind]); say('hurt', p.who); if (staff.includes(p)) { g.why = 'You hit a guard!'; chase(p); } else anger(p);
-    }, .17);
+      score(5, { slap: 'Chataak!', punch: 'Dhishoom!', kick: 'Dhadaam!', chappal: 'Chappal lagi!' }[kind]); say('hurt', p.who); if (staff.includes(p)) { g.why = 'You hit a guard!'; chase(p); } else anger(p);
+  }
+  // The chappal: flies at the man in front of you, up to 14 m away, and you have a new one a moment later.
+  const shoe = new Batch('plain').box('#1c5fc0', .1, .025, .27, 0, 0, 0).beam('#f4f4f4', [-.045, .015, .02], [0, .05, .08], .01).beam('#f4f4f4', [.045, .015, .02], [0, .05, .08], .01).mesh(); shoe.scale.setScalar(1.4); shoe.visible = false; scene.add(shoe); let shot = null, shoeT = 0;
+  function throwShoe() {
+    if (time < shoeT || g.hop || g.carry || g.down > 0 || g.sick > 0 || g.water) return; shoeT = time + 1.5; const a = g.yaw + Math.PI, off = q => 1 - Math.cos(Math.atan2(q.pos.x - me.pos.x, q.pos.z - me.pos.z) - a), p = fighters().filter(q => q.pos.distanceTo(me.pos) < 14 && off(q) < .12 && line(q)).sort((m, n) => off(m) * 60 + m.pos.distanceTo(me.pos) * .2 - off(n) * 60 - n.pos.distanceTo(me.pos) * .2)[0]; // whoever you look at me.yaw = p ? Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z) : a; me.root.rotation.y = me.yaw; g.face = .45; swing(me, 'slap');
+    shot = { p, t: 0, x: me.pos.x, y: me.pos.y + 1.45, z: me.pos.z, vx: Math.sin(me.yaw) * 15, vz: Math.cos(me.yaw) * 15, vy: 1.2 }; shoe.visible = true;
+  }
+  function stepShoe(dt) {
+    if (!shot) return; const s = shot; s.t += dt; if (s.p && !s.miss) { const x = s.p.pos.x - s.x, z = s.p.pos.z - s.z, d = Math.hypot(x, z); if (d < .5) { shot = null; shoe.visible = false; if (g.mode === 'walk') land(s.p, 'chappal'); return; } if (s.t > 1.3) s.miss = true; else { s.vx = x / d * 15; s.vz = z / d * 15; s.vy = (s.p.pos.y + 1.45 - s.y) * 4; } } else s.vy -= 9 * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; if (blocked(s.x, s.z, .05)) { s.vx = s.vz = 0; s.miss = true; } if (s.y < .04) { s.y = .04; s.vx = s.vz = s.vy = 0; s.miss = true; if (!s.down) { s.down = s.t; audio.sfx('thud'); } if (s.t > s.down + 3) { shot = null; shoe.visible = false; } }
+    shoe.position.set(s.x, s.y, s.z); if (!s.down) shoe.rotation.set(s.t * 17, me.yaw, 0);
   }
   function stepFight(dt) {
     if (g.face > 0) g.face -= dt; if (time > bruiseT) bruises = 0;
@@ -214,7 +226,7 @@ export function startMasti(c) {
     staff, chase, pull, event, laughAt, crime, strike, heat,
     alarm(x, z, why) { const p = staff.filter(p => !p.chase).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; g.why = why; if (!p) return; p.pos.set(x, 0, z); p.ok = null; settle(p); chase(p); audio.sfx('whistle'); say('staff_see', null, true); },
     step(dt) {
-      time += dt; stepScenes(dt); stepStaff(dt); stepFight(dt); stepStuff(dt); stepDare(dt);
+      time += dt; stepScenes(dt); stepStaff(dt); stepFight(dt); stepShoe(dt); stepStuff(dt); stepDare(dt);
       for (const p of everyone) { if (p.laugh > 0) { p.laugh -= dt; if (!p.scene && !p.held && p.root.parent === scene) { p.pose = 'laugh'; turn(p, Math.atan2(p.lookAt.pos.x - p.pos.x, p.lookAt.pos.z - p.pos.z), dt, 6); } } p.spitT = Math.max(0, (p.spitT || 0) - dt); p.drinkT = Math.max(0, (p.drinkT || 0) - dt); }
       if (g.mode === 'murga') { me.pose = 'murga'; if ((g.murga -= dt) <= 0) { g.mode = 'walk'; me.pose = 'idle'; score(-15, 'Everyone saw that'); } }
     },
@@ -227,13 +239,13 @@ export function startMasti(c) {
     chips(near) {
       const l = [], n = g.bag; if (g.mode !== 'walk' && g.mode !== 'hide') return l;
       if (near(PAAN.x, PAAN.z + 1.7, 2)) l.push(['KeyK', 'K', 'Next item']); else if (!g.inside && !g.hidden && n.cig + n.gutka + n.bottle) l.push(['KeyK', 'K', 'Hide in socks']);
-      if (g.water) return l; if (g.mode === 'walk' && rival(2.1)) l.push(['KeyY', 'Y', 'Slap'], ['KeyU', 'U', 'Punch'], ['KeyI', 'I', 'Kick']); if (n.cig || g.smoke > 0) l.push(['KeyB', 'B', g.smoke > 0 ? 'Throw it away' : 'Smoke']); if (g.chew > 0 || n.gutka) l.push(['KeyL', 'L', g.chew > 0 ? 'Spit' : 'Eat gutka']); if (n.bottle) l.push(['KeyO', 'O', 'Drink']); if (g.mode === 'walk' && !(g.chew > 0)) l.push(['KeyZ', 'Z', 'Spit']);
+      if (g.water) return l; if (g.mode === 'walk' && rival(2.1)) l.push(['KeyY', 'Y', 'Slap'], ['KeyU', 'U', 'Punch'], ['KeyI', 'I', 'Kick']); if (n.cig || g.smoke > 0) l.push(['KeyB', 'B', g.smoke > 0 ? 'Throw it away' : 'Smoke']); if (g.chew > 0 || n.gutka) l.push(['KeyL', 'L', g.chew > 0 ? 'Spit' : 'Eat gutka']); if (n.bottle) l.push(['KeyO', 'O', 'Drink']); if (g.mode === 'walk' && !(g.chew > 0)) l.push(['KeyZ', 'Z', 'Spit']); if (g.mode === 'walk') l.push(['KeyQ', 'Q', 'Throw chappal']);
       if (g.mode === 'walk' && this.victim()) l.push(['KeyP', 'P', 'Pull pants']); return l;
     },
     victim: () => [...friends, ...pals.values()].filter(f => f.pant && !f.scene && !f.held && f.root.parent === scene && f.pos.distanceTo(me.pos) < 2.8).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0],
     press(code, near) {
       if (g.mode !== 'walk' && g.mode !== 'hide') return;
-      if (g.mode === 'walk' && !g.water) { if (code === 'KeyY') return strike('slap'); if (code === 'KeyU') return strike('punch'); if (code === 'KeyZ') return spit(); if (code === 'KeyI') return strike('kick'); }
+      if (g.mode === 'walk' && !g.water) { if (code === 'KeyY') return strike('slap'); if (code === 'KeyU') return strike('punch'); if (code === 'KeyZ') return spit(); if (code === 'KeyQ') return throwShoe(); if (code === 'KeyI') return strike('kick'); }
       if (code === 'KeyK') { if (near(PAAN.x, PAAN.z + 1.7, 2)) { const l = Object.keys(ITEMS); g.shop = l[(l.indexOf(g.shop || 'cig') + 1) % 3]; } else if (!g.inside && !g.hidden && g.bag.cig + g.bag.gutka + g.bag.bottle) { g.hidden = true; toast('Hidden in your socks'); audio.sfx('spit'); hud(); } }
       if (code === 'KeyB') smoke(); if (code === 'KeyL') gutka(); if (code === 'KeyO') drink();
     },
