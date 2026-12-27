@@ -200,10 +200,10 @@ export function pickVoice(voices, who) {
 const duck = on => { if (ctx && !muted) master.gain.setTargetAtTime(on ? .2 : .6, ctx.currentTime, .12); }; // quieter park while someone talks
 const clips = {}; let talkingNow;
 const clip = id => clips[id] ??= fetch(`./assets/voice/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b)).catch(() => null);
-export async function speak(line, done) {
+export async function speak(line, done, side = 0, far = 0) { // side: -1 left to 1 right; far: metres away
   const b = ctx && !muted && await clip(line.id);
   if (!b || muted) return speakDevice(line, done);
-  talkingNow = ctx.createBufferSource(); talkingNow.buffer = b; talkingNow.connect(ctx.destination); duck(true);
+  talkingNow = ctx.createBufferSource(); talkingNow.buffer = b; const v = ctx.createGain(), p = ctx.createStereoPanner(); v.gain.value = Math.max(.45, Math.min(1, 1.15 - far / 40)); p.pan.value = side * .7; talkingNow.connect(v).connect(p).connect(ctx.destination); duck(true);
   talkingNow.onended = () => { talkingNow = null; duck(false); done(); }; talkingNow.start();
 }
 function speakDevice(line, done) {

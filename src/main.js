@@ -105,7 +105,8 @@ function nextLine() {
   const near = everyone.filter(p => p.who === l.who && p.root.parent === scene).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0];
   if (near) near.talk = 2.5;
   const she = l.who === 'player' && me.look.woman;
-  audio.speak(she ? { ...l, who: 'didi', id: l.id + '_f' } : l, () => { talking = false; $('sub').textContent = ''; nextLine(); });
+  const dx = near && near !== me ? near.pos.x - camera.position.x : 0, dz = near && near !== me ? near.pos.z - camera.position.z : 0, far = Math.hypot(dx, dz), side = far > 1 ? (dx * camera.matrixWorld.elements[0] + dz * camera.matrixWorld.elements[2]) / far : 0;
+  audio.speak(she ? { ...l, who: 'didi', id: l.id + '_f' } : l, () => { talking = false; $('sub').textContent = ''; nextLine(); }, side, far);
 }
 let toastT; const toast = t => { $('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 2600); };
 const score = (n, why) => { g.points = Math.max(0, g.points + n); if (g.points > best) try { localStorage.setItem('jalwa', g.points); } catch { /* private window */ } toast(`${why}  ${n > 0 ? '+' : ''}${n} points`); hud(); };
