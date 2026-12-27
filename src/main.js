@@ -511,6 +511,10 @@ function moveCamera(dt) {
     g.up += ((g.mode === 'air' || g.under ? 0 : clamp((2 - g.dist) / 1.6)) - g.up) * (1 - Math.exp(-dt * 14)); // a wall behind you: look down from above instead of from inside your head
     camera.position.copy(head).lerp(want, g.dist / far); camera.position.y += g.up * 1.7; if (g.shake > 0) { g.shake -= dt; camera.position.x += (Math.random() - .5) * g.shake * .35; camera.position.y += (Math.random() - .5) * g.shake * .35; } camera.quaternion.setFromEuler(eu.set((g.pitch - .05) * (1 - g.up) - 1.12 * g.up, g.yaw, roll)); me.root.visible = camera.position.distanceTo(head) > .55 && g.mode !== 'hide';
   }
+  if (g.intro > 0) { // first sight: come down from the sky, over the park, to your back
+    g.intro -= dt; const k = 1 - Math.max(0, g.intro) / 5, e = k * k * k * (k * (k * 6 - 15) + 10); if (g.vel.length() > .4 && g.intro > .5) g.intro = Math.max(.5, g.intro - dt * 5); // walking off skips it
+    want.copy(camera.position); q.copy(camera.quaternion); camera.position.lerpVectors(g.from.p, want, e); camera.position.y += Math.sin(e * Math.PI) * 9; camera.quaternion.copy(g.from.q).slerp(q, e); me.root.visible = true;
+  }
   for (const p of everyone) if (p !== me) p.root.visible = !p.bumped && (g.mode === 'ride' || Math.hypot(p.pos.x - camera.position.x, p.pos.z - camera.position.z) > .55 || camera.position.y > 2.4);
   if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); }
   const blur = keys.KeyC && g.mode === 'ride' ? 'brightness(.08)' : diz > .5 ? `blur(${((diz - .5) * 4).toFixed(1)}px)` : ''; if ($('gl').style.filter !== blur) $('gl').style.filter = blur;
@@ -647,7 +651,7 @@ requestAnimationFrame(loop);
 let locked = false;
 const start = () => {
   audio.startAudio(); $('menu').classList.add('off'); $('topbtns').classList.add('on'); for (const id of ['left', 'right', 'mapbox', 'keys']) $(id).hidden = false;
-  if (time === 0) { later(() => say('intro'), .5); toast('The ticket counter is on your left'); }
+  if (time === 0) { g.intro = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 5; g.from = { p: camera.position.clone(), q: camera.quaternion.clone() }; later(() => say('intro'), 2.5); toast('The ticket counter is on your left'); }
   g.on = true; hud(); document.activeElement?.blur(); if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); // without lock, dragging works
 };
 const tear = () => { if (time > 0) return start(); $('ticket').classList.add('torn'); audio.startAudio(); audio.sfx('tear'); setTimeout(() => { start(); $('ticket').classList.remove('torn'); }, 620); };
