@@ -24,7 +24,7 @@ const ITEMS = { cig: ['Cigarette', 20], gutka: ['Gutka', 10], bottle: ['Small bo
 export const frisk = (hidden, rnd) => rnd < (hidden ? .12 : .65); // does the gate guard find it?
 export const DARES = [
   { k: 'pant', n: 1, s: 60, t: 'Pull down a friend’s pants' }, { k: 'five', n: 3, s: 80, t: 'High five 3 people' }, { k: 'tease', n: 2, s: 70, t: 'Tease 2 people' }, { k: 'dance', n: 1, s: 45, t: 'Dance in public' },
-  { k: 'smoke', n: 1, s: 90, t: 'Smoke without getting caught', need: 'cig' }, { k: 'spit', n: 2, s: 90, t: 'Spit gutka 2 times', need: 'gutka' }, { k: 'ko', n: 1, s: 90, t: 'Win a fight' }, { k: 'fence', n: 1, s: 90, t: 'Jump or crawl over a ride fence' }, { k: 'ride', n: 1, s: 150, t: 'Finish any ride' }, { k: 'toilet', n: 1, s: 60, t: 'Hide in a toilet' }];
+  { k: 'smoke', n: 1, s: 90, t: 'Smoke without getting caught', need: 'cig' }, { k: 'spit', n: 2, s: 90, t: 'Spit gutka 2 times', need: 'gutka' }, { k: 'ko', n: 1, s: 90, t: 'Win a fight' }, { k: 'cart', n: 1, s: 120, t: 'Drive a battery cart' }, { k: 'fence', n: 1, s: 90, t: 'Jump or crawl over a ride fence' }, { k: 'ride', n: 1, s: 150, t: 'Finish any ride' }, { k: 'toilet', n: 1, s: 60, t: 'Hide in a toilet' }];
 
 export function startMasti(c) {
   const { g, me, friends, crowd, everyone, scene, say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, spawnStaff, pals } = c;
@@ -106,7 +106,7 @@ export function startMasti(c) {
   const mark = (text, col) => { const q = document.createElement('canvas'), x = q.getContext('2d'); q.width = q.height = 64; x.fillStyle = col; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill(); x.fillStyle = '#fff'; x.font = '900 46px system-ui'; x.textAlign = 'center'; x.fillText(text, 32, 48); const t = new THREE.CanvasTexture(q); t.colorSpace = THREE.SRGBColorSpace; return new THREE.SpriteMaterial({ map: t, depthTest: false }); }, WHAT = mark('?', '#d98a00'), HEY = mark('!', '#d3222f');
   const staff = Array.from({ length: TOUCH ? 4 : 6 }, () => { const p = spawnStaff(); Object.assign(p, { wait: Math.random() * 3, pace: 1.25, alert: 0, chase: null, route: [] }); p.mark = new THREE.Sprite(WHAT); p.mark.scale.setScalar(.42); p.mark.position.y = 2.3; p.mark.visible = false; p.root.add(p.mark); return p; });
   const E1 = { x: 0, y: 1.55, z: 0 }, E2 = { x: 0, y: 1.4, z: 0 }, line = p => { E1.x = p.pos.x; E1.z = p.pos.z; E2.x = me.pos.x; E2.z = me.pos.z; return camReach(E1, E2) === 1; };
-  const outside = () => /walk|act|sit|boarding|queue|murga/.test(g.mode);
+  const outside = () => /walk|act|sit|boarding|queue|murga|drive/.test(g.mode);
   function sees(p, far, cone) { if (me.pose === 'duck') far *= .55; const dx = me.pos.x - p.pos.x, dz = me.pos.z - p.pos.z, d = Math.hypot(dx, dz); return outside() && d < far && (!cone || d < 2 || (dx * Math.sin(p.yaw) + dz * Math.cos(p.yaw)) / d > .5) && line(p); }
   function chase(p) { if (p.chase) return; p.chase = { t: 0, lost: 0, think: 0, aim: null }; p.goal = null; p.alert = 1; }
   // Wanted stars: hitting people fills them, more stars bring more and faster guards, and they only fade while nobody is on your tail.
@@ -134,10 +134,10 @@ export function startMasti(c) {
       if (p.chase) {
         const k = p.chase; k.t += dt; if (sees(p, 24)) { k.lost = 0; k.aim = { x: me.pos.x, z: me.pos.z }; } else k.lost += dt;
         if (k.lost > 5 + stars5() * 1.5 || k.t > 26 + stars5() * 14 || /dead|caught|murga/.test(g.mode)) calm(p);
-        else if (g.mode === 'walk' && !g.water && d < 1.05 && Math.abs(me.pos.y - p.pos.y) < 1.4) { caught(p); }
+        else if ((g.mode === 'walk' && d < (p.ride ? 1.7 : 1.05) || g.mode === 'drive' && d < 2.3 && Math.abs(g.cart.v) < 2) && !g.water && Math.abs(me.pos.y - p.pos.y) < 1.4) { caught(p); }
         else {
           if ((k.think -= dt) < 0) { k.think = .25; k.go = clearPath(p.pos, me.pos, .3) ? null : [...trail].reverse().find(t => clearPath(p.pos, t, .3)) || k.aim; }
-          const to = outside() ? k.go || me.pos : k.aim, x = p.pos.x, z = p.pos.z; if (to && d > .9) walkTo(p, to, 4.8 + stars5() * .12, dt); else p.pose = 'idle';
+          const to = outside() ? k.go || me.pos : k.aim, x = p.pos.x, z = p.pos.z; if (to && d > .9) walkTo(p, to, p.ride ? 8.2 : 4.8 + stars5() * .12, dt); else p.pose = 'idle';
           if (floorAt(p.pos.x, p.pos.z, p.pos.y) < -.25) { p.pos.x = x; p.pos.z = z; p.pose = 'idle'; } // staff stay out of the pools
         }
       } else if (stars5() && sees(p, 18, true)) { chase(p); audio.sfx('whistle');
@@ -181,6 +181,7 @@ export function startMasti(c) {
 
   // ---------- caught ----------
   function caught(p, why = g.why) {
+    g.leaveCart();
     g.rate = Math.max(1, stars5()); staff.forEach(calm); endSmoke(false); g.mode = 'caught'; g.vel.set(0, 0, 0); me.pose = 'idle'; g.by = p; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); turn(me, Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z), 1); p.wait = 30; p.goal = null; p.talk = 3;
     $('caughtwhy').textContent = why; $('payfine').textContent = `Pay the ₹${200 * g.rate} fine`; $('paybribe').textContent = `Slip him ₹${100 * g.rate}`; $('payfine').disabled = g.money < 200 * g.rate; $('paybribe').disabled = g.money < 100 * g.rate; $('caught').hidden = false; g.freePointer = true; document.exitPointerLock?.(); audio.sfx('fail'); say('caught', null, true); $(g.money < 200 * g.rate ? 'bemurga' : 'payfine').focus({ preventScroll: true });
   }
@@ -206,7 +207,7 @@ export function startMasti(c) {
   let lastDare = '';
 
   return {
-    staff, pull, event, laughAt, crime, strike,
+    staff, pull, event, laughAt, crime, strike, heat,
     alarm(x, z, why) { const p = staff.filter(p => !p.chase).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; g.why = why; if (!p) return; p.pos.set(x, 0, z); p.ok = null; settle(p); chase(p); audio.sfx('whistle'); say('staff_see', null, true); },
     step(dt) {
       time += dt; stepScenes(dt); stepStaff(dt); stepFight(dt); stepStuff(dt); stepDare(dt);

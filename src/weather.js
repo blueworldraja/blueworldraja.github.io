@@ -1,17 +1,18 @@
-// Weather goes round every 10 minutes: sun, clouds, rain, sun again, golden evening light, sun.
+// The sky goes round every 15 minutes: sun, clouds, rain, sun again, golden evening, night, dawn.
 // It follows the real clock, so friends in one game see the same sky without sending anything.
 import * as THREE from 'three';
-const ROUND = 600, STEPS = [[0, 'sun'], [150, 'sun'], [195, 'cloud'], [235, 'cloud'], [255, 'rain'], [345, 'rain'], [370, 'cloud'], [410, 'sun'], [470, 'sun'], [510, 'gold'], [565, 'gold'], [600, 'sun']];
+const ROUND = 900, STEPS = [[0, 'sun'], [150, 'sun'], [195, 'cloud'], [235, 'cloud'], [255, 'rain'], [345, 'rain'], [370, 'cloud'], [410, 'sun'], [470, 'sun'], [510, 'gold'], [560, 'gold'], [610, 'night'], [830, 'night'], [870, 'gold'], [900, 'sun']];
 const LOOK = {
   sun: { sun: 4.6, env: 1.35, sky: 2.1, near: 170, far: 480, rain: 0, light: '#fff0d8', fog: '#cfdde8' },
   cloud: { sun: 1.7, env: 1.15, sky: 1.25, near: 110, far: 400, rain: 0, light: '#e6ebf2', fog: '#a9b6c2' },
   rain: { sun: .7, env: .95, sky: .75, near: 40, far: 260, rain: 1, light: '#cfd8e6', fog: '#7f8c99' },
   gold: { sun: 4.2, env: 1.05, sky: 1.6, near: 120, far: 420, rain: 0, light: '#ffb066', fog: '#f0c39a' },
+  night: { sun: .95, env: .34, sky: .16, near: 60, far: 380, rain: 0, lamp: 1, light: '#8fb0ff', fog: '#0c1526' },
 };
 export function weatherAt(seconds) {
   const t = ((seconds % ROUND) + ROUND) % ROUND, i = STEPS.findIndex((s, k) => t < STEPS[k + 1][0]), [t0, a] = STEPS[i], [t1, b] = STEPS[i + 1], x = (t - t0) / (t1 - t0), k = x * x * (3 - 2 * x), out = { a, b, k };
   for (const n of ['sun', 'env', 'sky', 'near', 'far', 'rain']) out[n] = LOOK[a][n] + (LOOK[b][n] - LOOK[a][n]) * k;
-  return out;
+  out.lamp = (LOOK[a].lamp || 0) * (1 - k) + (LOOK[b].lamp || 0) * k; return out;
 }
 export function buildWeather(scene, sun, few) {
   const H = 14, n = few ? 350 : 900, p = new Float32Array(n * 2 * 6), g = new THREE.BufferGeometry(), c = new THREE.Color();

@@ -52,6 +52,8 @@ export function sfx(name) {
   if (name === 'horn') for (const a of [0, .16, .32]) for (const f of [466, 587, 698]) bend('sawtooth', f, f * .985, t + a, a === .32 ? .75 : .13, .09);
   if (name === 'drama') [[0, 196, .16], [.18, 196, .16], [.36, 311, 1.1]].forEach(([a, f, len]) => { for (const m of [1, 1.19, 1.5]) tone('sawtooth', f * m, t + a, len, .09); bend('sine', 90, 50, t + a, .3, .6); }); // serial-style shock
   if (name === 'scratch') { hit('bandpass', 900, t, .12, 1, 4, 3200); hit('bandpass', 3200, t + .13, .2, 1, 4, 500); }
+  if (name === 'firework') { const d = .25 + Math.random() * .3; bend('sine', 110, 40, t + d, .5, .35); hit('lowpass', 900, t + d, .5, .35, .7, 200); for (let i = 0; i < 9; i++) hit('highpass', 3500, t + d + .35 + Math.random() * .8, .03, .1); }
+  if (name === 'beep') for (const f of [392, 494]) for (const a of [0, .2]) bend('square', f, f, t + a, .15, .09);
   if (name === 'siren') for (let i = 0; i < 4; i++) { bend('square', 620, 940, t + i * .5, .25, .045); bend('square', 940, 620, t + i * .5 + .25, .25, .045); }
   if (name === 'boing') { const o = tone('sine', 180, t, .7, .35); for (let i = 0; i < 9; i++) o.frequency.linearRampToValueAtTime(i % 2 ? 190 + i * 8 : 420 - i * 22, t + .07 * (i + 1)); }
   if (name === 'cricket') for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) tone('sine', 4300, t + i * .5 + k * .045, .035, .07);
@@ -152,6 +154,8 @@ export function show(theme, stage = 0, vol = 1) { // called every frame; theme =
   if (theme !== hallNow || ctx.currentTime > hallAt + 1) { hallNow = theme; hallI = 0; hallAt = ctx.currentTime + .05; }
   while (hallAt < ctx.currentTime + .2) { SOUND[theme](hallI++, hallAt, hallStage); hallAt += .15; }
 }
+let motorO, motorG; // hum of the battery cart
+export function motor(v) { if (!ctx) return; if (!motorO) { if (!v) return; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; motorO = ctx.createOscillator(); motorO.type = 'sawtooth'; motorG = ctx.createGain(); motorG.gain.value = 0; motorO.connect(f).connect(motorG).connect(master); motorO.start(); } motorO.frequency.setTargetAtTime(48 + v * 23, ctx.currentTime, .08); motorG.gain.setTargetAtTime(v ? .02 + Math.min(v, 9) * .006 : 0, ctx.currentTime, .1); }
 export function setMusic(v) { if (ctx) music.gain.setTargetAtTime(v, ctx.currentTime, .4); }
 export function toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : .6; if (muted) { talkingNow?.stop(); globalThis.speechSynthesis?.cancel(); } return muted; }
 

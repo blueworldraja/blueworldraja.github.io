@@ -25,7 +25,11 @@ const leaves = (g, w, solid) => {
 mats.leaf = std({ map: paint((g, w) => leaves(g, w)), alphaTest: .4, side: THREE.DoubleSide, roughness: .8 }); mats.leaf.color.setScalar(1.5);
 mats.hedge = std({ map: paint((g, w) => leaves(g, w, 1)), roughness: .95 }); mats.hedge.color.setScalar(1.4); size.hedge = 1.4;
 mats.flats = std({ map: paint((g, w) => { g.fillStyle = '#e6ded0'; g.fillRect(0, 0, w, w); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const X = x * w / 3 + 34, Y = y * w / 3 + 36; g.fillStyle = '#b9ae9c'; g.fillRect(X - 6, Y - 10, 116, 112); g.fillStyle = rnd() > .3 ? '#2c3a45' : '#50606a'; g.fillRect(X, Y, 104, 90); g.fillStyle = '#d7cdbb'; g.fillRect(X + 49, Y, 5, 90); g.fillStyle = '#8f8574'; g.fillRect(X - 10, Y + 94, 124, 9); } }) }); size.flats = 9;
-mats.hotel = std({ map: paint((g, w) => { g.fillStyle = '#f6f7f8'; g.fillRect(0, 0, w, w); for (let y = 0; y < 4; y++) { g.fillStyle = '#2b7fa6'; g.fillRect(0, y * w / 4 + 34, w, 62); g.fillStyle = '#f6f7f8'; for (let x = 0; x < 8; x++) g.fillRect(x * w / 8, y * w / 4 + 34, 5, 62); g.fillStyle = '#7fc0d8'; g.fillRect(0, y * w / 4 + 34, w, 8); } }), roughness: .4 }); size.hotel = 13;
+// Windows that light up after dark: a black picture with some panes lit, used as the glow of the same walls.
+const panes = (m, cols, rows, box) => { m.emissive = new THREE.Color('#fff'); m.emissiveIntensity = 0; m.emissiveMap = paint((g, w) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, w); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (rnd() > .45) { g.fillStyle = ['#ffd890', '#ffc060', '#cfe4ff'][rnd() * 3 | 0]; g.fillRect(...box(x, y, w)); } }); };
+panes(mats.flats, 3, 3, (x, y, w) => [x * w / 3 + 34, y * w / 3 + 36, 104, 90]);
+export const nightWindows = on => { mats.flats.emissiveIntensity = on * .8; mats.hotel.emissiveIntensity = on * .8; };
+mats.hotel = std({ map: paint((g, w) => { g.fillStyle = '#f6f7f8'; g.fillRect(0, 0, w, w); for (let y = 0; y < 4; y++) { g.fillStyle = '#2b7fa6'; g.fillRect(0, y * w / 4 + 34, w, 62); g.fillStyle = '#f6f7f8'; for (let x = 0; x < 8; x++) g.fillRect(x * w / 8, y * w / 4 + 34, 5, 62); g.fillStyle = '#7fc0d8'; g.fillRect(0, y * w / 4 + 34, w, 8); } }), roughness: .4 }); size.hotel = 13; panes(mats.hotel, 8, 4, (x, y, w) => [x * w / 8 + 5, y * w / 4 + 42, w / 8 - 5, 54]);
 
 // Water: small moving waves worked out in the shader, deep in the middle, pale and foamy at the edge. uv = place on a disc of radius 1.
 export const tide = { value: 0 };
@@ -86,7 +90,7 @@ export class Batch {
 
 const board = (t, w, h, x, y, z, ry, glow = .2, alpha) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: .5, emissive: '#fff', emissiveMap: t, emissiveIntensity: glow, transparent: !!alpha, alphaTest: alpha ? .3 : 0 }));
-  m.position.set(x, y, z); m.rotation.y = ry; return m;
+  m.material.userData.glow = glow; SIGNS.push(m.material); m.position.set(x, y, z); m.rotation.y = ry; return m;
 };
 const FONT = '"Arial Rounded MT Bold", "Nunito", system-ui, sans-serif';
 export function sign(lines, w, h, bg, fg, x, y, z, ry = 0) {
@@ -121,7 +125,7 @@ export function wayIn(scene, x, z, posts = true, deep = 2.4) {
 }
 // Round fence with a way in, and the round floor inside it.
 export function ringFence(scene, x, z, r, floor, middle, h = 6) {
-  rim(x, z, r, 1.45); if (middle) circle(x, z, middle, h); if (floor) DECKS.push({ x, z, r, h: floor });
+  RINGS.push([x, z, r]); rim(x, z, r, 1.45); if (middle) circle(x, z, middle, h); if (floor) DECKS.push({ x, z, r, h: floor });
   const b = new Batch('metal'), a = Math.asin(1.45 / r), len = Math.PI * 2 - a * 2; for (const y of [.55, 1.05]) b.add(new THREE.TorusGeometry(r, .04, 6, 60, len).rotateZ(Math.PI / 2 + a).rotateX(Math.PI / 2), '#f2c230', x, y, z);
   const n = Math.round(len * r / 1.3); for (let i = 0; i <= n; i++) { const t = Math.PI / 2 + a + len * i / n; b.cyl(i % 2 ? '#e8503a' : '#f7f1e0', .05, .05, 1.1, x + Math.cos(t) * r, .55, z + Math.sin(t) * r, 8); } scene.add(b.mesh()); wayIn(scene, x, z + r);
 }
@@ -152,33 +156,35 @@ export const LAKES = [[8, -39, 17, 19], [20, -84, 25, 16], [0, 14, 4.8, 4.8]];
 export const STALL = { x: 14.5, z: 1 };
 export const BOUNDS = { x0: -142, x1: 154, z0: -242, z1: 74 };
 
+export const RINGS = [], PATHS = [], LAMPS = [], SIGNS = [];
+const card = new THREE.PlaneGeometry(1, 1), P = new THREE.Vector3();
+export const addTree = (b, x, z, s = 1, y0 = 0) => {
+  if (!y0) circle(x, z, .32 * s, 2.4 * s);
+  b.use('wood').cyl('#8d7a66', .13 * s, .24 * s, 2.8 * s, x, y0 + 1.4 * s, z, 9);
+  for (const k of [0, 1, 2]) b.beam('#8d7a66', [x, y0 + 2.2 * s, z], [x + Math.cos(k * 2.1) * s, y0 + 3.6 * s, z + Math.sin(k * 2.1) * s], .07 * s);
+  b.use('leaf');
+  for (let i = 0; i < 34; i++) { // leaf cards around a crown, lit as one round mass
+    const a = rnd() * 6.283, e = Math.acos(1 - rnd() * 1.75), r = (.75 + rnd() * .35) * s;
+    P.set(Math.sin(e) * Math.cos(a) * 1.75 * r, Math.cos(e) * 1.35 * r, Math.sin(e) * Math.sin(a) * 1.75 * r);
+    const g = card.clone().scale(2.1 * s, 2.1 * s, 1).rotateX(rnd() * 3).rotateY(rnd() * 6), q = P.clone().normalize(); q.y += .35; q.normalize();
+    for (let k = 0; k < 4; k++) g.attributes.normal.setXYZ(k, q.x, q.y, q.z);
+    b.add(g, ['#ffffff', '#e6f2c8', '#cfe3b4'][i % 3], x + P.x, y0 + 4 * s + P.y, z + P.z);
+  }
+};
+export const addPalm = (b, x, z) => {
+  b.use('wood').cyl('#a08a70', .13, .22, 6, x, 3, z, 9); circle(x, z, .3, 6); b.use('hedge');
+  for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283; for (let k = 0; k < 4; k++) b.box('#d8efb0', .8, .04, .36 - k * .07, x + Math.cos(a) * (.4 + k * .72), 6.15 - k * k * .16, z + Math.sin(a) * (.4 + k * .72), 0, -a, -.1 - k * .25); }
+};
 export function buildWorld(scene) {
   const b = new Batch(), ground = new Batch('pave'), moving = [];
-  const flat = (m, x0, z0, x1, z1, y, col = '#fff') => ground.use(m).add(new THREE.PlaneGeometry(x1 - x0, z1 - z0), col, (x0 + x1) / 2, y, (z0 + z1) / 2, -Math.PI / 2);
+  const flat = (m, x0, z0, x1, z1, y, col = '#fff') => { if (m === 'path') PATHS.push([x0, z0, x1, z1]); ground.use(m).add(new THREE.PlaneGeometry(x1 - x0, z1 - z0), col, (x0 + x1) / 2, y, (z0 + z1) / 2, -Math.PI / 2); };
   const holed = (m, x0, z0, x1, z1, y, col) => { const s = new THREE.Shape([[x0, -z0], [x1, -z0], [x1, -z1], [x0, -z1]].map(p => new THREE.Vector2(...p))); for (const p of POOLS) s.holes.push(new THREE.Path().absellipse(p.x, -p.z, p.r, p.rz, 0, Math.PI * 2)); ground.use(m).add(new THREE.ShapeGeometry(s, 40).rotateX(-Math.PI / 2), col, 0, y, 0); };
   holed('grass', -420, -420, 420, 420, -.3, '#cdbd8c');
   for (const p of POOLS) { const g = new THREE.RingGeometry(0, 1, 40, 8).rotateX(-Math.PI / 2), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const k = Math.hypot(a.getX(i), a.getZ(i)); a.setXYZ(i, p.x + a.getX(i) * p.r, k > .999 ? .02 : -p.d * Math.min(1, (1 - k) / .45) - .02, p.z + a.getZ(i) * p.rz); } g.computeVertexNormals(); ground.use('path').add(g, '#a8dcea'); } flat('pave', -140, -240, 64, 72, 0, '#fff'); holed('pave', 64, -240, 152, -50, 0, '#ffbf8a'); flat('path', 44, -110, 150, -103, .035, '#fff1dc'); flat('path', -130, 14.5, -9, 18.6, .025, '#fff1dc'); flat('path', -80, -103, -74, 14.5, .025, '#fff1dc'); flat('path', -92, -222, -86, -72, .025, '#fff1dc'); flat('path', -92, -178, 44, -172, .03, '#fff1dc'); flat('path', 39, -178, 43, -110, .03, '#fff1dc'); flat('path', 66, -176, 150, -170, .03, '#fff1dc'); flat('path', -8, -22, 8, 72, .03, '#fff1dc'); flat('path', 28, -110, 44, -14, .03, '#fff1dc'); flat('path', -90, -110, 44, -103, .035, '#fff1dc'); flat('path', -17, -103, -11, -14, .03, '#fff1dc');
   flat('road', -200, 72, 200, 88, -.05); for (let x = -140; x < 140; x += 8) ground.use('plain').box('#e8e4d8', 3, .02, .18, x, -.03, 80);
 
   // ---------- plants ----------
-  const card = new THREE.PlaneGeometry(1, 1), P = new THREE.Vector3();
-  const tree = (x, z, s = 1, y0 = 0) => {
-    if (!y0) circle(x, z, .32 * s, 2.4 * s);
-    b.use('wood').cyl('#8d7a66', .13 * s, .24 * s, 2.8 * s, x, y0 + 1.4 * s, z, 9);
-    for (const k of [0, 1, 2]) b.beam('#8d7a66', [x, y0 + 2.2 * s, z], [x + Math.cos(k * 2.1) * s, y0 + 3.6 * s, z + Math.sin(k * 2.1) * s], .07 * s);
-    b.use('leaf');
-    for (let i = 0; i < 34; i++) { // leaf cards around a crown, lit as one round mass
-      const a = rnd() * 6.283, e = Math.acos(1 - rnd() * 1.75), r = (.75 + rnd() * .35) * s;
-      P.set(Math.sin(e) * Math.cos(a) * 1.75 * r, Math.cos(e) * 1.35 * r, Math.sin(e) * Math.sin(a) * 1.75 * r);
-      const g = card.clone().scale(2.1 * s, 2.1 * s, 1).rotateX(rnd() * 3).rotateY(rnd() * 6), q = P.clone().normalize(); q.y += .35; q.normalize();
-      for (let k = 0; k < 4; k++) g.attributes.normal.setXYZ(k, q.x, q.y, q.z);
-      b.add(g, ['#ffffff', '#e6f2c8', '#cfe3b4'][i % 3], x + P.x, y0 + 4 * s + P.y, z + P.z);
-    }
-  };
-  const palm = (x, z) => {
-    b.use('wood').cyl('#a08a70', .13, .22, 6, x, 3, z, 9); circle(x, z, .3, 6); b.use('hedge');
-    for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283; for (let k = 0; k < 4; k++) b.box('#d8efb0', .8, .04, .36 - k * .07, x + Math.cos(a) * (.4 + k * .72), 6.15 - k * k * .16, z + Math.sin(a) * (.4 + k * .72), 0, -a, -.1 - k * .25); }
-  };
+  const tree = (x, z, s, y0) => addTree(b, x, z, s, y0), palm = (x, z) => addPalm(b, x, z);
   const hedge = (x0, z0, x1, z1, h = .8) => { box(x0, z0, x1, z1, h); b.use('hedge').box('#fff', x1 - x0, h, z1 - z0, (x0 + x1) / 2, h / 2, (z0 + z1) / 2); };
   const lawn = (x0, z0, x1, z1, trees = 6.5) => {
     flat('grass', x0, z0, x1, z1, .07, '#e4ffb8'); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0; b.use('path');
@@ -281,7 +287,7 @@ export function buildWorld(scene) {
 
   // ---------- old style lamps and bunting ----------
   const L = [[-10, 34], [10, 34], [-10, 26], [10, 26], [-10, 3.5], [10, -14], [-10, 47], [10, 47], [-10, 62], [10, 62], [-17.5, -40], [-17.5, -62], [46, -22], [46, -44], [46, -64], [-24, -106.5], [0, -106.5], [30, -106.5], [-50, -106.5], [-17.5, -84], [-66, 16.6], [-100, 16.6], [-77, -30], [-77, -90], [-89, -120], [-89, -150], [-89, -180], [-20, -175], [30, -175], [80, -106.5], [110, -106.5], [140, -106.5], [90, -173], [130, -173]]; b.use('metal');
-  for (const [x, z] of L) { circle(x, z, .15, 4.5); b.cyl('#161c22', .05, .08, 3.9, x, 1.95, z, 10).cyl('#161c22', .16, .22, .6, x, .3, z, 12).cyl('#fff2c4', .2, .14, .5, x, 4.2, z, 6).cyl('#161c22', .03, .27, .28, x, 4.6, z, 6).cyl('#161c22', .17, .1, .1, x, 3.93, z, 6); }
+  LAMPS.push(...L); for (const [x, z] of L) { circle(x, z, .15, 4.5); b.cyl('#161c22', .05, .08, 3.9, x, 1.95, z, 10).cyl('#161c22', .16, .22, .6, x, .3, z, 12).cyl('#fff2c4', .2, .14, .5, x, 4.2, z, 6).cyl('#161c22', .03, .27, .28, x, 4.6, z, 6).cyl('#161c22', .17, .1, .1, x, 3.93, z, 6); }
   const flag = new THREE.ConeGeometry(.17, .38, 3); for (const z of [34, 26, 47, 62]) for (let i = 1; i < 34; i++) { const k = i / 34; b.add(flag, ['#d3222f', '#f2c230', '#1c5fc0', '#2f9e4a', '#fff'][i % 5], -10 + 20 * k, 4.2 - Math.sin(k * 3.1416) * .7, z, Math.PI); }
 
   // ---------- parked cars ----------
