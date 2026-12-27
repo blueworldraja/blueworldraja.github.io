@@ -8,6 +8,7 @@ import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
 import { buildDrone } from './drone.js';
 import { buildFar } from './far.js';
+import { buildJets } from './jets.js';
 import { buildAds } from './ads.js';
 import { buildHoli } from './holi.js';
 import { buildMonkeys } from './monkeys.js';
@@ -597,7 +598,7 @@ function step(dt) {
 }
 masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), netHit: (to, k) => net?.send({ t: 'hit', to, k }), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
 fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
-buildAds(scene);
+buildAds(scene); const jets = buildJets(scene, 0, 14, .8, TOUCH);
 const HOLI_AT = spots.filter(s => ![0, 1, 2, 3, 4, 5, 6, 7].some(i => blocked(s.x + Math.cos(i * .785) * 1.7, s.z + Math.sin(i * .785) * 1.7, .3)) && s.x > 3).sort((a, b) => Math.hypot(a.x - 9, a.z - 20) - Math.hypot(b.x - 9, b.z - 20))[0]; spots.splice(spots.indexOf(HOLI_AT), 1);
 const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staff: masti.staff, chase: p => masti.chase(p), audio, say, toast, score, heat: n => masti.heat(n), blocked, event: k => masti.event(k) });
 const drone = buildDrone(scene, { g, me, heat: n => masti.heat(n), audio, toast });
@@ -654,7 +655,7 @@ function loop(now) {
     animate(dt); for (const r of rides) { r.update(dt, false); for (const p of r.riders) if (p) p.update(dt, t); } crowd.forEach(p => stroll(p, dt)); everyone.forEach(p => p.update(dt, t));
   }
   const inside = g.mode === 'ride' && !!g.ride.dark, w = weather(camera, inside && (g.ride.light || .1), skyTime); audio.setRain(g.on ? w.rain * (inside ? .2 : 1) : 0);
-  night(dt, now / 1000, w, camera, g.on && !inside); if (g.on && w.lamp > .5 !== dark) { dark = w.lamp > .5; toast(dark ? 'Night in the park. Look up!' : 'Good morning!'); }
+  jets.step(dt, now / 1000, w.lamp > .5, camera); night(dt, now / 1000, w, camera, g.on && !inside); if (g.on && w.lamp > .5 !== dark) { dark = w.lamp > .5; toast(dark ? 'Night in the park. Look up!' : 'Good morning!'); }
   if (g.on && w.rain > .3 !== raining) { raining = w.rain > .3; toast(raining ? 'It is raining!' : 'The rain stopped'); }
   if (g.on && w.rain > .6 && Math.random() < dt / 22) audio.sfx('thunder');
   far(camera); if (frame & 1) renderer.shadowMap.needsUpdate = true; // shadows every second frame: half the work, no visible change
@@ -724,4 +725,4 @@ addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
 if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyG = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyG = false; }); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { jets, far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
