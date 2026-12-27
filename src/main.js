@@ -6,6 +6,7 @@ import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
 import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
+import { buildTraffic } from './traffic.js';
 import { buildBirds } from './birds.js';
 import { startPhoto } from './photo.js';
 import { startExtras } from './extras.js';
@@ -33,7 +34,7 @@ addEventListener('resize', resize); resize();
 { const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
 await loadPeople(k => { $('stub').style.setProperty('--load', k); });
 const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
-buildMasti(scene); buildFair(scene, rides); buildDecor(scene, rides); const carts = buildCarts(scene);
+buildMasti(scene); buildFair(scene, rides); buildDecor(scene, rides); const carts = buildCarts(scene), traffic = buildTraffic(scene, TOUCH);
 const weather = buildWeather(scene, sun, TOUCH), night = buildNight(scene, rides, TOUCH, n => audio.sfx(n)); let raining = false, dark = false, skyTime;
 const ALL = [...rides, ...ZONES]; // everything that counts as visited
 const gateBar = rail(-4.9, 39.7, 4.9, 40.3);
@@ -373,6 +374,7 @@ function action() {
   if (g.busy || g.down > 0 || g.sick > 0) return null;
   if (g.mode === 'queue') return queue[0] === me && near(-14, slotZ(0), .4) ? ['Buy ticket ₹600', () => { g.money -= 600; g.ticket = true; audio.sfx('coin'); say('ticket', null, true); leaveLine(); hud(); }] : ['Leave the line', () => { leaveLine(); me.route = []; standAt(me, -11.9, clamp(me.pos.z, 47, 60), 0); }];
   if (g.mode === 'sit') return ['Stand up', () => { const b = g.bench; standAt(me, b[0] + Math.sin(b[2]) * .95, b[1] + Math.cos(b[2]) * .95, b[2]); g.mode = 'walk'; }];
+  if (g.mode === 'walk' && near(traffic.cow.x, traffic.cow.z, 2.1)) return ['Feed the cow ₹10', () => { if (time < (g.moo || 0)) return; g.moo = time + 3; if (g.money < 10) { audio.sfx('no'); return toast('Not enough money'); } g.money -= 10; audio.sfx('moo'); score(10, 'Gau mata is happy'); }];
   const fun = extras.action(near) || story.action(near) || fair.action(near) || wheels.action(near) || masti.action(near); if (fun) return fun;
   if (g.mode !== 'walk') return null;
   if (!g.ticket && near(-14, 55.8, 2.6)) return ['Join the ticket line', () => joinLine()];
@@ -573,7 +575,7 @@ function step(dt) {
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
+  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
   animate(dt);
@@ -706,4 +708,4 @@ addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
 if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); }); addEventListener('pointerup', () => fair.fire(false)); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
