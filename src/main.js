@@ -65,7 +65,7 @@ const spots = (() => { // only what you can walk to from the gate
   while (go.length) { const n = go.pop(); ok.push(n); for (const m of left) if (Math.abs(m.x - n.x) < 7 && Math.abs(m.z - n.z) < 11 && clearPath(n, m)) { left.delete(m); go.push(m); } } return ok;
 })();
 const birds = buildBirds(scene, spots, TOUCH, n => audio.sfx(n));
-const crowd = Array.from({ length: TOUCH ? 24 : 50 }, (_, i) => { const near0 = spots.filter(n => Math.hypot(n.x, n.z - 5) < 60), s = pick(near0), p = spawn(CROWD[i % CROWD.length], s.x + Math.random(), s.z + Math.random(), Math.random() * 6); p.wait = Math.random() * 4; p.pace = 1 + Math.random() * .5; return p; });
+const crowd = Array.from({ length: TOUCH ? 26 : 72 }, (_, i) => { const near0 = spots.filter(n => Math.hypot(n.x, n.z - 5) < 60), s = pick(near0), p = spawn(CROWD[i % CROWD.length], s.x + Math.random(), s.z + Math.random(), Math.random() * 6); p.wait = Math.random() * 4; p.pace = 1 + Math.random() * .5; return p; });
 
 for (let i = 0; i < (TOUCH ? 8 : 16); i++) { const z = ZONES.filter(z => z.deep)[i % 5], a = i * 2.4, p = spawn(CROWD[(i * 5 + 2) % CROWD.length], z.x + Math.cos(a) * z.r * .6, z.z + Math.sin(a) * z.rz * .6, a); Object.assign(p, { home: z, wait: i % 4, pace: .8 }); crowd.push(p); } // people already in the pools
 for (const r of rides) { // strangers already on the rides; the first five seats are for our group

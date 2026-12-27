@@ -4,7 +4,7 @@ let ctx, master, wind, rain, crowd, noiseBuf, muted = false;
 export function startAudio() {
   if (ctx) return ctx.resume();
   ctx = new AudioContext();
-  master = ctx.createGain(); master.gain.value = .6; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = .6; const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -8; limit.ratio.value = 12; limit.attack.value = .002; limit.release.value = .15; master.connect(limit).connect(ctx.destination);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = noise('bandpass', 500, .6); crowd = noise('bandpass', 420, 1.4); crowd.g.gain.value = .035;
@@ -34,7 +34,14 @@ export function scream(pitch = 1) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .08); g.gain.linearRampToValueAtTime(0, t + 1.15);
   o.connect(f).connect(g).connect(master); o.start(t); v.start(t); o.stop(t + 1.2); v.stop(t + 1.2);
 }
+// Measured with an analyser: quiet sounds are lifted, sharp ones held back, so they sit together.
+const VOL = { firework: 2.4, siren: 2.6, monkey: 2.6, pom: 3.2, pip: 3, wings: 2.2, moo: 1.7, coin: 2.2, win: 1.8, horn: 1.8, fail: 1.8, pop: .6, slap: .8 }, buses = {};
 export function sfx(name) {
+  if (!ctx || !VOL[name]) return play(name);
+  const all = master; if (!buses[name]) { buses[name] = ctx.createGain(); buses[name].gain.value = VOL[name]; buses[name].connect(master); }
+  master = buses[name]; try { play(name); } finally { master = all; }
+}
+function play(name) {
   if (!ctx) return;
   const t = ctx.currentTime;
   if (name === 'coin') { tone('square', 1320, t, .1, .08); tone('square', 1760, t + .08, .25, .08); }
@@ -101,7 +108,7 @@ function tune() { // small original mela tune, louder near the plaza
 // ---------- three radio stations for the battery cart, all original ----------
 let radioG, radioN = 0, radioI = 0, radioAt = 0;
 export function radio(n) {
-  radioN = n; if (!ctx) return; if (!radioG) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 130; radioG = ctx.createGain(); radioG.gain.value = 0; radioG.connect(f).connect(master); setInterval(playRadio, 120); } radioG.gain.setTargetAtTime(n ? .55 : 0, ctx.currentTime, .1); radioI = 0; radioAt = ctx.currentTime + .1;
+  radioN = n; if (!ctx) return; if (!radioG) { const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 130; radioG = ctx.createGain(); radioG.gain.value = 0; radioG.connect(f).connect(master); setInterval(playRadio, 120); } radioG.gain.setTargetAtTime(n ? .95 : 0, ctx.currentTime, .1); radioI = 0; radioAt = ctx.currentTime + .1;
 }
 const TUNES = [[0, 1, 4, 5, 4, 1, 0, null, 5, 7, 8, 7, 5, 4, 1, 0], [0, null, 3, 5, null, 7, 5, 3, 10, null, 7, 5, 3, 5, 3, 0], [0, null, 4, null, 7, 9, 7, null, 5, null, 4, 2, 0, null, -3, null]];
 function playRadio() {

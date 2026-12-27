@@ -9,14 +9,14 @@ import { LAND } from './more.js';
 export const MISSIONS = [
   { name: 'Snack attack', from: [-10, 26], pay: 150, steps: [{ t: 'Buy a snack from any cart', ev: 'snack', n: 1 }, { t: 'Take the gang to the fountain', at: [0, 21], r: 6 }, { t: 'Dance there (N)', ev: 'dance', n: 1 }] },
   { name: 'Selfie king', from: [8, 14], pay: 200, steps: [{ t: 'Take selfies at sights', ev: 'selfie', n: 3 }] },
-  { name: 'Hot samosa', from: [-26, 10], pay: 250, steps: [{ t: 'Pick up the parcel', at: [-14, -8], r: 3 }, { t: 'Take it to the castle, run!', at: [20, -60], r: 5, secs: 32 }] },
+  { name: 'Hot samosa', from: [-26, 10], pay: 250, steps: [{ t: 'Pick up the parcel', at: [-14, -8], r: 3 }, { t: 'Take it to the castle, run!', at: [20, -60], r: 5, secs: 24 }] },
   { name: 'Chaddi gang', from: [-14, -50], pay: 250, steps: [{ t: 'Pull down 2 friends’ pants (P)', ev: 'pant', n: 2, secs: 120 }] },
   { name: 'Mela king', from: [-18, 3], pay: 300, steps: [{ t: 'Win at the fair games', ev: 'fair', n: 2 }] },
-  { name: 'Borrowed wheels', from: [6, -8], pay: 400, steps: [{ t: 'Get into a battery cart', test: g => g.mode === 'drive' }, ...[[-12, 10], [-46, 8], [-44, -18], [-14, -30], [-14, -62]].map((at, i) => ({ t: `Drive through light ${i + 1} of 5`, at, r: 4.5, cart: true, secs: 28 }))] },
+  { name: 'Borrowed wheels', from: [6, -8], pay: 400, steps: [{ t: 'Get into a battery cart', test: g => g.mode === 'drive' }, ...[[-12, 10], [-46, 8], [-44, -18], [-14, -30], [-14, -62]].map((at, i) => ({ t: `Drive through light ${i + 1} of 5`, at, r: 4.5, cart: true, secs: 15 }))] },
   { name: 'Asli pehelwan', from: [-30, -30], pay: 400, steps: [{ t: 'Win fights (Y, U, I)', ev: 'ko', n: 2 }] },
   { name: 'Catch me', from: [-14, -72], pay: 500, steps: [{ t: 'Make trouble until you have 2 stars', test: g => g.wanted >= 2 }, { t: 'Get away! Lose every star', test: g => g.wanted <= 0 }] },
   { name: 'Heart of steel', from: [-40, -88], pay: 500, steps: [{ t: 'Finish the ROLLER COASTER', ev: 'ride:coaster', n: 1 }, { t: 'Finish the FREE FALL', ev: 'ride:freefall', n: 1 }] },
-  { name: 'Blue World Ka Raja', from: [0, 10], pay: 2000, steps: [{ t: 'Get into a battery cart', test: g => g.mode === 'drive' }, { t: 'Drive to the castle', at: [20, -58], r: 7, cart: true, secs: 60 }, { t: 'Dance for your people (N)', ev: 'dance', n: 1 }] },
+  { name: 'Blue World Ka Raja', from: [0, 10], pay: 2000, steps: [{ t: 'Get into a battery cart', test: g => g.mode === 'drive' }, { t: 'Drive to the castle', at: [20, -58], r: 7, cart: true, secs: 35 }, { t: 'Dance for your people (N)', ev: 'dance', n: 1 }] },
 ];
 
 export function startStory({ g, me, friends, crowd, scene, spots, say, toast, score, hud, later, audio, $, saved, party, rides, carts }) {
