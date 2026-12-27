@@ -7,6 +7,7 @@ import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
 import { buildDrone } from './drone.js';
+import { buildHoli } from './holi.js';
 import { buildMonkeys } from './monkeys.js';
 import { buildTraffic } from './traffic.js';
 import { buildBirds } from './birds.js';
@@ -377,6 +378,7 @@ function action() {
   if (g.mode === 'queue') return queue[0] === me && near(-14, slotZ(0), .4) ? ['Buy ticket ₹600', () => { g.money -= 600; g.ticket = true; audio.sfx('coin'); say('ticket', null, true); leaveLine(); hud(); }] : ['Leave the line', () => { leaveLine(); me.route = []; standAt(me, -11.9, clamp(me.pos.z, 47, 60), 0); }];
   if (g.mode === 'sit') return ['Stand up', () => { const b = g.bench; standAt(me, b[0] + Math.sin(b[2]) * .95, b[1] + Math.cos(b[2]) * .95, b[2]); g.mode = 'walk'; }];
   if (g.mode === 'walk' && near(traffic.cow.x, traffic.cow.z, 2.1)) return ['Feed the cow ₹10', () => { if (time < (g.moo || 0)) return; g.moo = time + 3; if (g.money < 10) { audio.sfx('no'); return toast('Not enough money'); } g.money -= 10; audio.sfx('moo'); score(10, 'Gau mata is happy'); }];
+  const colour = holi.action(); if (colour) return colour;
   const fun = extras.action(near) || story.action(near) || fair.action(near) || wheels.action(near) || masti.action(near); if (fun) return fun;
   if (g.mode !== 'walk') return null;
   if (!g.ticket && near(-14, 55.8, 2.6)) return ['Join the ticket line', () => joinLine()];
@@ -578,7 +580,7 @@ function step(dt) {
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); monkeys.step(dt, time); drone.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
+  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); monkeys.step(dt, time); holi.step(dt); drone.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
   animate(dt);
@@ -590,6 +592,8 @@ function step(dt) {
 }
 masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), netHit: (to, k) => net?.send({ t: 'hit', to, k }), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
 fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
+const HOLI_AT = spots.filter(s => ![0, 1, 2, 3, 4, 5, 6, 7].some(i => blocked(s.x + Math.cos(i * .785) * 1.7, s.z + Math.sin(i * .785) * 1.7, .3)) && s.x > 3).sort((a, b) => Math.hypot(a.x - 9, a.z - 20) - Math.hypot(b.x - 9, b.z - 20))[0]; spots.splice(spots.indexOf(HOLI_AT), 1);
+const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staff: masti.staff, chase: p => masti.chase(p), audio, say, toast, score, heat: n => masti.heat(n), blocked });
 const drone = buildDrone(scene, { g, me, heat: n => masti.heat(n), audio, toast });
 const monkeys = buildMonkeys(scene, spots, { g, me, clearPath, settle, holding: () => snackT > 0, drop: () => { snackT = 0; snack.removeFromParent(); }, audio, say, toast, score, crowd });
 wheels = startCarts({ g, me, friends, crowd, staff: masti.staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw });
@@ -601,7 +605,7 @@ const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.wi
 const saved = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } };
 const setName = v => { const n = v.trim().slice(0, 14); NAMES.player = n || 'You'; $('who').textContent = NAMES.player; saved('name', n); };
 story = startStory({ g, me, friends, crowd, scene, spots, say, toast, score, hud, later, audio, $, saved, rides: ALL, carts, party: t => night.party(t) }); const back = story.load();
-extras = startExtras({ g, me, friends, crowd, everyone, scene, spots, rides, say, toast, score, hud, audio, walkTo, settle, clearPath, setBalloons, setSky: t => { skyTime = t; }, party: t => night.party(t), saved });
+extras = startExtras({ g, me, friends, crowd, everyone, scene, spots, rides, say, toast, score, hud, audio, walkTo, settle, clearPath, setBalloons, setSky: t => { skyTime = t; }, party: t => night.party(t), holi: () => { holi.all(); hold('pichkari'); }, saved });
 let hero = 0;
 const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); g.story.wearCrown(); extras?.dress(); saved('hero', i); };
 { // a small portrait of everyone you can be, drawn with the game's own renderer
@@ -692,7 +696,7 @@ const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.
   : g.mode === 'drive' ? [['KeyF', 'F', 'Horn'], ['KeyQ', 'Q', 'Radio'], ['ShiftLeft', 'Shift', 'Fast', 1], ['Space', 'Space', 'Brake', 1]]
   : extras.atShop() ? [['KeyK', 'K', 'Next item']]
   : g.mode !== 'walk' ? masti.chips(near) : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyX', 'X', 'Hold to dive', 1]] : []), ['KeyF', 'F', 'Splash'], ['KeyG', 'G', g.carry ? 'Throw' : 'Lift someone'], ...(masti.victim() ? [['KeyP', 'P', 'Pull pants']] : []), ['KeyN', 'N', 'Dance', 1]]
-  : [...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
+  : [...(holi.held() ? [['KeyG', 'G', 'Spray colour', 1]] : []), ...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';
 function setKeys() {
   const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map'], ...(g.mode === 'walk' ? [['Digit0', '0', 'Photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...few(chips())], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
@@ -712,6 +716,6 @@ if (TOUCH) { // left thumb moves, right thumb looks
 }
 addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
-if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); }); addEventListener('pointerup', () => fair.fire(false)); }
+if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyG = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyG = false; }); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };

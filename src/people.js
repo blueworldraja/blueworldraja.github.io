@@ -153,6 +153,7 @@ export class Person {
     }
     if (this.smoking) { const d = clamp01(Math.sin(t * 2.6) * 2); to(b.armR, -.35 - d * .75, -.1 + d * .22, 1); to(b.foreR, -.9 - d * 1.35, d * .25, 1); }
     if (this.drinkT > 0) { to(b.armR, -1.5, .15, 1); to(b.foreR, -1.75, .2, 1); to(b.head, -.5); }
+    if ((this.aimT -= dt) > 0) { b.armR.rotation.set(-1.3, 0, -.1); b.foreR.rotation.set(-.2, 0, 0); } // spraying colour
     if (this.strikeT > 0) { // slap, punch or kick: wind up, then snap through
       const q = 1 - (this.strikeT -= dt) / .42, w = q < .35 ? q / .35 : 0, h = q < .35 ? 0 : 1 - Math.max(0, q - .6) / .4, set = (o, x, y, z) => { o.rotation.set(x, y, z); };
       if (this.strike === 'kick') { set(b.legR, .7 * w - 1.55 * h, 0, 0); set(b.shinR, 1.3 * w + .1 * h, 0, 0); b.spine.rotation.x = -.35 * h; set(b.armL, -.6 * h, 0, .8 * h); set(b.armR, .5 * h, 0, -.6 * h); }

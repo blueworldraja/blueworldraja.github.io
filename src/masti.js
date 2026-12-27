@@ -211,7 +211,7 @@ export function startMasti(c) {
   let lastDare = '';
 
   return {
-    staff, pull, event, laughAt, crime, strike, heat,
+    staff, chase, pull, event, laughAt, crime, strike, heat,
     alarm(x, z, why) { const p = staff.filter(p => !p.chase).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; g.why = why; if (!p) return; p.pos.set(x, 0, z); p.ok = null; settle(p); chase(p); audio.sfx('whistle'); say('staff_see', null, true); },
     step(dt) {
       time += dt; stepScenes(dt); stepStaff(dt); stepFight(dt); stepStuff(dt); stepDare(dt);

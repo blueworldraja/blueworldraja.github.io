@@ -5,7 +5,7 @@ import { Batch } from './world.js';
 import { STALLS } from './fair.js';
 
 export const SAMOSAS = 20;
-export function startExtras({ g, me, friends, crowd, everyone, scene, spots, rides, say, toast, score, hud, audio, walkTo, settle, clearPath, setBalloons, setSky, party, saved }) {
+export function startExtras({ holi, g, me, friends, crowd, everyone, scene, spots, rides, say, toast, score, hud, audio, walkTo, settle, clearPath, setBalloons, setSky, party, saved }) {
   // ---------- golden samosas ----------
   const geo = new THREE.ConeGeometry(.24, .34, 3), gold = new THREE.MeshStandardMaterial({ color: '#ffc02a', emissive: '#a86400', metalness: .3, roughness: .35, flatShading: true }), shine = new THREE.SpriteMaterial({ map: glowMap, color: '#ffc640', transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending });
   let found; try { found = new Set(JSON.parse(saved('samosa')) || []); } catch { found = new Set(); }
@@ -46,7 +46,7 @@ export function startExtras({ g, me, friends, crowd, everyone, scene, spots, rid
   // ---------- cheat codes ----------
   const CODES = {
     PAISA: ['₹5000 in your pocket', () => { g.money += 5000; }], HAWA: ['Six balloons. Jump and hold Space', () => setBalloons(6)], SHARIF: ['Guards have forgotten you', () => { g.wanted = 0; g.crime = 0; for (const p of everyone) p.chase = null; }], BADMASH: ['Five stars. Run!', () => { g.wanted = 5; }],
-    RAAT: ['Night', () => setSky(700)], DIN: ['Day', () => setSky(60)], NAACHO: ['Everybody dance!', () => { for (const p of [...crowd, ...friends]) { p.goal = null; p.wait = 20; p.dancing = 20; } }], GOLGAPPA: ['Big heads', () => { g.bigHeads = !g.bigHeads; }], ROCKET: ['You run like the wind', () => { g.rocket = !g.rocket; }], DIWALI: ['Fireworks!', () => party(30)],
+    RAAT: ['Night', () => setSky(700)], DIN: ['Day', () => setSky(60)], NAACHO: ['Everybody dance!', () => { for (const p of [...crowd, ...friends]) { p.goal = null; p.wait = 20; p.dancing = 20; } }], GOLGAPPA: ['Big heads', () => { g.bigHeads = !g.bigHeads; }], ROCKET: ['You run like the wind', () => { g.rocket = !g.rocket; }], DIWALI: ['Fireworks!', () => party(30)], HOLI: ['Holi hai!', () => holi()],
   };
   return {
     cheat(t) { const c = CODES[t.trim().toUpperCase()]; if (!c) { audio.sfx('no'); return 'No such code'; } c[1](); audio.sfx('horn'); hud(); return c[0]; }, get found() { return found.size; }, rob, all,
