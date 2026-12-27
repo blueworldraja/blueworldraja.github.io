@@ -1,6 +1,6 @@
 // Effects and music are synthesised here. Speech is recorded; a line without a recording uses the device's Hindi voice.
 import { LINES } from './lines.js';
-let ctx, master, wind, crowd, noiseBuf, muted = false;
+let ctx, master, wind, rain, crowd, noiseBuf, muted = false;
 export function startAudio() {
   if (ctx) return ctx.resume();
   ctx = new AudioContext();
@@ -8,6 +8,7 @@ export function startAudio() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = noise('bandpass', 500, .6); crowd = noise('bandpass', 420, 1.4); crowd.g.gain.value = .035;
+  rain = noise('highpass', 1800, .3);
   tune();
   (async () => { for (const l of Object.values(LINES).flat()) if (!await clip(l.id)) return; })(); // none recorded yet: stop at the first miss
 }
@@ -22,6 +23,7 @@ function tone(type, freq, at, len, vol, out = master) {
   o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + .01); g.gain.exponentialRampToValueAtTime(.0001, at + len);
   o.connect(g).connect(out); o.start(at); o.stop(at + len + .02); return o;
 }
+export function setRain(v) { if (ctx) rain.g.gain.setTargetAtTime(v * .13, ctx.currentTime, .6); }
 export function setWind(v) { if (ctx) { wind.g.gain.setTargetAtTime(v * .4, ctx.currentTime, .1); wind.f.frequency.setTargetAtTime(300 + v * 1100, ctx.currentTime, .1); } }
 export function scream(pitch = 1) {
   if (!ctx) return;
@@ -37,6 +39,7 @@ export function sfx(name) {
   const t = ctx.currentTime;
   if (name === 'coin') { tone('square', 1320, t, .1, .08); tone('square', 1760, t + .08, .25, .08); }
   if (name === 'tear') { const n = noise('highpass', 1800, .8, t + .5); n.g.gain.setValueAtTime(0, t); for (let i = 0; i < 14; i++) { n.g.gain.setValueAtTime(.25 + Math.random() * .3, t + i * .03); n.g.gain.setValueAtTime(.05, t + i * .03 + .015); } n.g.gain.setValueAtTime(0, t + .44); }
+  if (name === 'thunder') { const n = noise('lowpass', 160, .4, t + 3.2); n.g.gain.setValueAtTime(.001, t); n.g.gain.exponentialRampToValueAtTime(.9, t + .15); n.g.gain.exponentialRampToValueAtTime(.001, t + 3); }
   if (name === 'clap') { const n = noise('bandpass', 1900, .7, t + .12); n.g.gain.setValueAtTime(.9, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .1); }
   if (name === 'splash') { const n = noise('bandpass', 1400, .5, t + .7); n.g.gain.setValueAtTime(.5, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .65); n.f.frequency.linearRampToValueAtTime(500, t + .6); }
   if (name === 'clack') tone('square', 95, t, .05, .12);

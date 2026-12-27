@@ -4,6 +4,7 @@ import { buildRides, YARDS } from './rides.js';
 import { buildMore, ZONES, LAND, RACKS } from './more.js';
 import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
 import { LINES } from './lines.js';
+import { buildWeather } from './weather.js';
 import { connect, cleanCode } from './net.js';
 import { box, boxes, circles, pushOut, blocked, clearPath, camReach } from './collide.js';
 import { newMeters, stepMeters, dizzyLevel, cutLine, clamp } from './state.js';
@@ -23,6 +24,7 @@ addEventListener('resize', resize); resize();
 { const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
 await loadPeople(k => { $('stub').style.setProperty('--load', k); });
 const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
+const weather = buildWeather(scene, sun, TOUCH); let raining = false, skyTime;
 const ALL = [...rides, ...ZONES]; // everything that counts as visited
 const gateBar = box(-4.9, 39.7, 4.9, 40.3, 1.2);
 const bar = new THREE.Mesh(new THREE.BoxGeometry(9.8, .14, .14), new THREE.MeshStandardMaterial({ color: '#e2374f' })); bar.position.set(0, 1.05, 40); scene.add(bar);
@@ -407,7 +409,6 @@ const eye = V(0, 0, 0), q = new THREE.Quaternion(), look = new THREE.Quaternion(
 function moveCamera(dt) {
   const diz = clamp((g.m.dizzy - 35) / 60), roll = Math.sin(time * 1.3) * diz * .16; let fov = 62;
   me.root.visible = true;
-  const dark = !!(g.ride?.dark); if (dark !== g.isDark) { g.isDark = dark; scene.environmentIntensity = dark ? .1 : 1.35; sun.intensity = dark ? 0 : 4.6; }
   if (g.mode === 'ride' && !g.outside) {
     const s = g.ride.seats[0]; s.updateWorldMatrix(true, false); s.getWorldQuaternion(q);
     camera.position.copy(eye.set(0, .72, .12).applyMatrix4(s.matrixWorld)); camera.quaternion.copy(q).multiply(look.setFromEuler(eu.set(g.look.y, Math.PI + g.look.x, roll)));
@@ -507,6 +508,9 @@ function loop(now) {
     sun.target.position.set(0, 0, -40); sun.position.copy(sun.target.position).addScaledVector(sunDir, 85);
     animate(dt); for (const r of rides) { r.update(dt, false); for (const p of r.riders) if (p) p.update(dt, t); } crowd.forEach(p => stroll(p, dt)); everyone.forEach(p => p.update(dt, t));
   }
+  const inside = g.mode === 'ride' && !!g.ride.dark, w = weather(camera, inside, skyTime); audio.setRain(g.on ? w.rain * (inside ? .2 : 1) : 0);
+  if (g.on && w.rain > .3 !== raining) { raining = w.rain > .3; toast(raining ? 'It is raining!' : 'The rain stopped'); }
+  if (g.on && w.rain > .6 && Math.random() < dt / 22) audio.sfx('thunder');
   if (frame & 1) renderer.shadowMap.needsUpdate = true; // shadows every second frame: half the work, no visible change
   renderer.render(scene, camera);
 }
@@ -560,4 +564,4 @@ if (TOUCH) { // left thumb moves, right thumb looks
 addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, pals, get net() { return net; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
