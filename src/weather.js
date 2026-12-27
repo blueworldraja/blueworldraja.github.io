@@ -7,7 +7,7 @@ const LOOK = {
   cloud: { sun: 1.7, env: 1.15, sky: 1.25, near: 110, far: 400, rain: 0, light: '#e6ebf2', fog: '#a9b6c2' },
   rain: { sun: .7, env: .95, sky: .75, near: 40, far: 260, rain: 1, light: '#cfd8e6', fog: '#7f8c99' },
   gold: { sun: 4.2, env: 1.05, sky: 1.6, near: 120, far: 420, rain: 0, light: '#ffb066', fog: '#f0c39a' },
-  night: { sun: .95, env: .34, sky: .16, near: 60, far: 380, rain: 0, lamp: 1, light: '#8fb0ff', fog: '#0c1526' },
+  night: { sun: 1.15, env: .46, sky: .16, near: 60, far: 380, rain: 0, lamp: 1, light: '#8fb0ff', fog: '#0c1526' },
 };
 export function weatherAt(seconds) {
   const t = ((seconds % ROUND) + ROUND) % ROUND, i = STEPS.findIndex((s, k) => t < STEPS[k + 1][0]), [t0, a] = STEPS[i], [t1, b] = STEPS[i + 1], x = (t - t0) / (t1 - t0), k = x * x * (3 - 2 * x), out = { a, b, k };
