@@ -141,7 +141,7 @@ export function stairs(b, x0, z0, x1, z1, h, c = '#c98a5a', across = false) {
 export function edge(b, x0, z0, x1, z1, y) { railBox(Math.min(x0, x1) - .06, Math.min(z0, z1) - .06, Math.max(x0, x1) + .06, Math.max(z0, z1) + .06); for (const k of [.55, 1.05]) b.beam('#f2c230', [x0, y + k, z0], [x1, y + k, z1], .04); const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 1.3)); for (let i = 0; i <= n; i++) { const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n; b.beam('#dfe5ea', [x, y, z], [x, y + 1.05, z], .035); } }
 
 export const BINS = [[-9, 30], [9, 4], [-16, -19], [-16, -46], [-23, -101.5], [-8, -101.5], [34, -14], [44, -60], [-27, 31.6], [-64, 17], [-92, -4], [72, -100], [112, -112]];
-export const BENCHES = [[-9, 20, Math.PI / 2], [9, 20, -Math.PI / 2], [-9, 9, Math.PI / 2], [-15.6, -23, Math.PI / 2], [-15.6, -50, Math.PI / 2], [42, -38, Math.PI / 2], [-28, -102.6, 0], [-66, 32, Math.PI], [-84, -6, 0], [90, -101.5, 0], [120, -112, 0]];
+export const BENCHES = [[-9, 20, Math.PI / 2], [9, 20, -Math.PI / 2], [-9, 9, Math.PI / 2], [-15.6, -23, Math.PI / 2], [-15.6, -50, Math.PI / 2], [42, -38, Math.PI / 2], [-28, -102.6, 0], [-66, 32, Math.PI], [-84, -6, 0], [90, -101.5, 0], [120, -112, 0], [60, -168, -Math.PI / 2], [-22, -176, 0], [-84, -119, 0], [134, -76, -Math.PI / 2], [60, -206, -Math.PI / 2], [-72, -24, 0]];
 // The park is lit by its sky, so nothing is drawn before the sky is here.
 const sky = await new THREE.TextureLoader().loadAsync('./assets/tex/sky.webp').then(shrink).catch(() => null);
 // Pools are real hollows: rz = depth of the oval, d = how deep the middle is.

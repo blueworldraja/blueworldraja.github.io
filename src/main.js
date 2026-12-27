@@ -58,6 +58,7 @@ spawn(LOOKS.clerk, -14, 45.02, 0, 'clerk').pos.z = 44.2; spawn(LOOKS.nimbu, STAL
 { const u = CROWD.findIndex(c => c.kind === 'uncle'), p = spawn(CROWD[u], PAAN.x, PAAN.z - 1.3, 0, 'paan'); p.who = 'paan'; circles.push({ x: PAAN.x, z: PAAN.z - 1.3, r: .3, rz: .3, h: 1.8 }); }
 for (const [i, c] of CARTS.entries()) { const men = CROWD.filter(c => c.kind !== 'aunty'), p = spawn(men[(i * 4 + 1) % men.length], c.x + .45, c.z - 1.15, 0, 'vendor'); c.man = p; }
 for (const [i, s] of STALLS.entries()) { const men = CROWD.filter(c => c.kind !== 'aunty'), x = s.x + (s.id === 'bell' ? 1.5 : s.id === 'cricket' ? 2.9 : 1.85), z = s.z + (s.id === 'bell' ? -.4 : s.id === 'cricket' ? .6 : -.75); spawn(men[(i * 3 + 2) % men.length], x, z, 0, 'vendor'); circles.push({ x, z, r: .3, rz: .3, h: 1.8 }); }
+for (const [i, [x, z, r]] of BENCHES.entries()) if (i % 2 && (!TOUCH || i % 4 === 1)) for (const s of [-.45, .45]) { const p = spawn(CROWD[(i * 5 + (s > 0 ? 3 : 0)) % CROWD.length], x + Math.cos(r) * s, z - Math.sin(r) * s, r, 'vendor'); p.pos.y = -.36; p.held = true; p.pose = 'sit'; } // people resting
 const slotZ = i => 46.2 + i * .98, SLOTS = 7;
 const queue = Array.from({ length: SLOTS }, (_, i) => { const p = spawn(CROWD[(i * 3 + 5) % CROWD.length], -14, slotZ(i), Math.PI); p.route = []; return p; });
 
@@ -396,7 +397,7 @@ function action() {
   for (let i = 0; i < SHOP.length; i++) if (near(50.4, -14 - i * 8.6, 2.6)) { const [t, cost, cure] = SHOP[i]; return [`${t} ₹${cost}`, () => { if (g.money < cost) { audio.sfx('no'); return toast('Not enough money'); } g.money -= cost; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - cure); g.m.fear = Math.max(0, g.m.fear - cure); score(10, 'Nice!'); later(() => say('shop'), .5); }]; }
   for (const c of CARTS) if (near(c.x, c.z + 1.5, 1.7)) return [`${c.text} ₹${c.cost}`, () => buyCart(c)];
   for (const l of LAND) if (near(l.x, l.z, l.r) && !g.done2.has(l.name)) return l.note ? ['Look at ' + l.name, () => { g.done2.add(l.name); toast(l.note); }] : [l.bear ? 'Dance with the bear' : 'Take a selfie at ' + l.name, () => { g.done2.add(l.name); audio.sfx('coin'); if (!l.bear) masti.event('selfie'); if (l.bear) { say('bear', null, true); g.bearDance = 7; friends.forEach(f => f.dancing = 7); } else { $('fade').style.background = '#fff'; $('fade').style.opacity = .9; later(() => { $('fade').style.opacity = 0; }, .1); later(() => { $('fade').style.background = '#000'; }, .6); } if (!l.bear) later(() => say('selfie', null, true), .5); score(l.bear ? 40 : 15, l.bear ? 'Bear dance!' : 'Selfie taken'); }];
-  for (const b of BENCHES) if (near(b[0], b[1], 1.5)) return ['Sit and rest', () => { g.mode = 'sit'; g.bench = b; g.vel.set(0, 0, 0); g.hop = false; me.pos.set(b[0], -.36, b[1]); me.yaw = me.root.rotation.y = b[2]; me.pose = 'sit'; say('sit'); }];
+  for (const [i, b] of BENCHES.entries()) if ((i % 2 === 0 || TOUCH && i % 4 !== 1) && near(b[0], b[1], 1.5)) return ['Sit and rest', () => { g.mode = 'sit'; g.bench = b; g.vel.set(0, 0, 0); g.hop = false; me.pos.set(b[0], -.36, b[1]); me.yaw = me.root.rotation.y = b[2]; me.pose = 'sit'; say('sit'); }];
   return null;
 }
 // ---------- carts: balloons lift you, snacks go in the hand ----------
