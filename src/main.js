@@ -334,13 +334,14 @@ function nameTag(p, text) {
   x.fillStyle = '#10203ae0'; x.beginPath(); x.roundRect(128 - w / 2, 4, w, 48, 12); x.fill(); x.fillStyle = '#ffd84d'; x.textAlign = 'center'; x.fillText(text, 128, 39, 236);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; p.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); p.tag.scale.set(1.5, .33, 1); p.tag.position.y = 2.1; p.root.add(p.tag);
 }
-function dropPal(i) { const p = pals.get(i); if (!p) return; toast(p.net.n + ' left'); p.root.removeFromParent(); pals.delete(i); friends.forEach(f => f.bumped = false); }
+const palCount = () => { $('mpstatus').textContent = pals.size ? `${pals.size} ${pals.size === 1 ? 'friend is' : 'friends are'} playing with you.` : 'Waiting for friends.'; };
+function dropPal(i) { const p = pals.get(i); if (!p) return; toast(p.net.n + ' left'); p.root.removeFromParent(); pals.delete(i); palCount(); friends.forEach(f => f.bumped = false); }
 function onNet(m) {
   if (m.t === 'end') return [...pals.keys()].forEach(dropPal);
   if (m.t === 'bye') return dropPal(m.i);
   let p = pals.get(m.i);
   if (m.t === 's') {
-    if (!p) { p = new Person(HEROES[m.h]); p.pos.set(m.x, m.y, m.z); p.yaw = m.w; p.net = { h: m.h }; scene.add(p.root); pals.set(m.i, p); audio.sfx('coin'); toast(m.n + ' joined the park'); }
+    if (!p) { p = new Person(HEROES[m.h]); p.pos.set(m.x, m.y, m.z); p.yaw = m.w; p.net = { h: m.h }; scene.add(p.root); pals.set(m.i, p); palCount(); audio.sfx('coin'); toast(m.n + ' joined the park'); }
     if (p.net.h !== m.h) p.wear(HEROES[m.h]); if (p.net.n !== m.n) nameTag(p, m.n); p.net = m; return;
   }
   if (m.t === 'splash') return splashAt(m.x, m.z, 30);
