@@ -7,6 +7,7 @@ import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
 import { buildDrone } from './drone.js';
+import { buildFar } from './far.js';
 import { buildAds } from './ads.js';
 import { buildHoli } from './holi.js';
 import { buildMonkeys } from './monkeys.js';
@@ -634,7 +635,7 @@ const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); g.story.we
   const c = cleanCode(new URLSearchParams(location.search).get('join') || ''); if (c.length === 5) { $('code').value = c; $('mpstatus').textContent = 'Type your name, then press Join.'; }
 }
 $('name').value = saved('name') || ''; setName($('name').value); $('name').oninput = e => setName(e.target.value); $('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('play').click(); } };
-let last = performance.now();
+let last = performance.now(); const far = buildFar(scene, TOUCH ? 60 : 95);
 function loop(now) {
   requestAnimationFrame(loop);
   const real = (now - last) / 1000, dt = Math.max(0, Math.min(.05, real)); last = now; // a frame can be stamped earlier than the last one
@@ -654,7 +655,7 @@ function loop(now) {
   night(dt, now / 1000, w, camera, g.on && !inside); if (g.on && w.lamp > .5 !== dark) { dark = w.lamp > .5; toast(dark ? 'Night in the park. Look up!' : 'Good morning!'); }
   if (g.on && w.rain > .3 !== raining) { raining = w.rain > .3; toast(raining ? 'It is raining!' : 'The rain stopped'); }
   if (g.on && w.rain > .6 && Math.random() < dt / 22) audio.sfx('thunder');
-  if (frame & 1) renderer.shadowMap.needsUpdate = true; // shadows every second frame: half the work, no visible change
+  far(camera); if (frame & 1) renderer.shadowMap.needsUpdate = true; // shadows every second frame: half the work, no visible change
   const film = g.mode === 'ride' && g.ride.film; if (film) { renderer.setRenderTarget(film.target); renderer.render(film.scene, film.camera); renderer.setRenderTarget(null); }
   renderer.render(scene, camera);
 }
@@ -721,4 +722,4 @@ addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
 if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyG = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyG = false; }); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
