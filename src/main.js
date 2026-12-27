@@ -7,6 +7,7 @@ import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
 import { buildDrone } from './drone.js';
+import { buildAds } from './ads.js';
 import { buildHoli } from './holi.js';
 import { buildMonkeys } from './monkeys.js';
 import { buildTraffic } from './traffic.js';
@@ -592,6 +593,7 @@ function step(dt) {
 }
 masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), netHit: (to, k) => net?.send({ t: 'hit', to, k }), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
 fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
+buildAds(scene);
 const HOLI_AT = spots.filter(s => ![0, 1, 2, 3, 4, 5, 6, 7].some(i => blocked(s.x + Math.cos(i * .785) * 1.7, s.z + Math.sin(i * .785) * 1.7, .3)) && s.x > 3).sort((a, b) => Math.hypot(a.x - 9, a.z - 20) - Math.hypot(b.x - 9, b.z - 20))[0]; spots.splice(spots.indexOf(HOLI_AT), 1);
 const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staff: masti.staff, chase: p => masti.chase(p), audio, say, toast, score, heat: n => masti.heat(n), blocked });
 const drone = buildDrone(scene, { g, me, heat: n => masti.heat(n), audio, toast });
