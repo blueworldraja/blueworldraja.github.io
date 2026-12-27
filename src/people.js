@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { shrink } from './state.js';
 
 // People are Rocketbox avatars prepared by tools/people.py: one skinned mesh each, 11 bones, two levels of detail.
 // Face +z, feet at y = 0.
@@ -21,7 +22,7 @@ export async function loadPeople(progress) {
       g.setIndex(new THREE.BufferAttribute(take(Uint16Array, i, i * 2), 1));
       return g;
     });
-    const mats = maps.map(map => { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#fff', emissiveIntensity: .22, roughness: .78, alphaTest: .45, side: THREE.DoubleSide }); });
+    const mats = maps.map(map => { shrink(map); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; return new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: '#fff', emissiveIntensity: .22, roughness: .78, alphaTest: .45, side: THREE.DoubleSide }); });
     models[name] = { lods, mats, joints: d.joints.map(j => new THREE.Vector3(...j)), inverses: d.joints.map(([x, y, z]) => new THREE.Matrix4().makeTranslation(-x, -y, -z)) };
     progress?.(++n / list.length);
   }));

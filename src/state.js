@@ -17,3 +17,8 @@ export const dizzyLevel = d => d >= 80 ? 'ulti' : d >= 45 ? 'stagger' : 'ok';
 
 // Cutting the line: one place ahead, or caught and sent to the back.
 export const cutLine = (index, last, rnd) => rnd < 0.3 ? { index: last, caught: true } : { index: Math.max(0, index - 1), caught: false };
+// Phones have little graphics memory: halve big pictures before they are sent to the graphics chip.
+const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches || new URLSearchParams(globalThis.location?.search).has('touch');
+export function shrink(t) {
+  const i = t.image; if (!PHONE || !i || i.width < 1000) return t; const c = document.createElement('canvas'); c.width = i.width / 2; c.height = i.height / 2; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t;
+}

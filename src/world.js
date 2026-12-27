@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { box, circle, circles, rail as railBox, rim } from './collide.js';
+import { shrink } from './state.js';
 
 // ---------- materials ----------
 const paint = (draw, w = 512, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
@@ -11,7 +12,7 @@ mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 const size = { glow: 1, plain: 1, metal: 1, glass: 1 }; // metres covered by one texture tile
 const loader = new THREE.TextureLoader();
 for (const [k, file, s, gain, rough] of [['pave', 'brick_pavement_02', 2.6, 2.5, .9], ['path', 'pavement_02', 3, 1.7, .9], ['road', 'asphalt_02', 5, 1.2, .95], ['grass', 'leafy_grass', 4, 1.5, 1], ['wall', 'painted_plaster_wall', 3, 1.75, .85], ['stone', 'castle_brick_02_white', 3, 1.6, .9], ['rock', 'castle_brick_07', 5, 1.4, .95], ['roof', 'clay_roof_tiles_02', 2.4, 1.6, .8], ['wood', 'wood_planks', 2, 1.6, .7]]) {
-  const t = n => { const x = loader.load(`./assets/tex/${file}_${n}.webp`); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; return x; };
+  const t = n => { const x = loader.load(`./assets/tex/${file}_${n}.webp`, shrink); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; return x; };
   const map = t('diff'); map.colorSpace = THREE.SRGBColorSpace;
   mats[k] = std({ map, normalMap: t('nor'), roughness: rough }); mats[k].color.setScalar(gain); size[k] = s;
 }
@@ -142,7 +143,7 @@ export function edge(b, x0, z0, x1, z1, y) { railBox(Math.min(x0, x1) - .06, Mat
 export const BINS = [[-9, 30], [9, 4], [-16, -19], [-16, -46], [-23, -101.5], [-8, -101.5], [34, -14], [44, -60], [-27, 31.6], [-64, 17], [-92, -4], [72, -100], [112, -112]];
 export const BENCHES = [[-9, 20, Math.PI / 2], [9, 20, -Math.PI / 2], [-9, 9, Math.PI / 2], [-15.6, -23, Math.PI / 2], [-15.6, -50, Math.PI / 2], [42, -38, Math.PI / 2], [-28, -102.6, 0], [-66, 32, Math.PI], [-84, -6, 0], [90, -101.5, 0], [120, -112, 0]];
 // The park is lit by its sky, so nothing is drawn before the sky is here.
-const sky = await new THREE.TextureLoader().loadAsync('./assets/tex/sky.webp').catch(() => null);
+const sky = await new THREE.TextureLoader().loadAsync('./assets/tex/sky.webp').then(shrink).catch(() => null);
 // Pools are real hollows: rz = depth of the oval, d = how deep the middle is.
 export const POOLS = [{ id: 'raindance', x: 80, z: -84, r: 8, rz: 8, d: .2 }, { id: 'rainy', x: 101, z: -64, r: 7, rz: 7, d: .5 }, { id: 'splash', x: 101, z: -86, r: 8, rz: 8, d: 1 }, { id: 'waterfall', x: 138, z: -196, r: 8, rz: 8, d: 1.3 }, { id: 'wavepool', x: 131, z: -80, r: 17, rz: 14, d: 1.4 }];
 // Floors above the ground: {x0,z0,x1,z1,h} flat, with to = the height at the far end (z0, or x0 when across) for stairs, or {x,z,r,h} round.
