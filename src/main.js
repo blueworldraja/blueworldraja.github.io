@@ -420,7 +420,7 @@ function press(code) {
   if (code === 'Space' && g.mode === 'walk') return jump();
   if (code === 'KeyF' && g.mode === 'drive') return wheels.horn(); if (code === 'KeyQ' && g.mode === 'drive') return wheels.radio();
   if (code === 'KeyT') return bigMap();
-  if (code === 'Digit4') keysOff = !keysOff; if (code === 'Digit0' && $('photo').hidden) photoBooth.snap();
+  if (code === 'Digit9') g.allKeys = !g.allKeys; if (code === 'Digit4') keysOff = !keysOff; if (code === 'Digit0' && $('photo').hidden) photoBooth.snap();
   for (const id in FOLD) if (code === 'Digit' + FOLD[id][0]) fold(id);
   if (code === 'KeyM') toast(audio.toggleMute() ? 'Sound off' : 'Sound on');
   if (code === 'KeyV' && g.mode === 'ride') g.outside = !g.outside;
@@ -680,6 +680,7 @@ addEventListener('mousemove', e => {
 addEventListener('keydown', e => { if (!g.on) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return pause(); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
 $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
+const RARE = ['KeyZ', 'KeyP', 'KeyF', 'KeyR', 'KeyN', 'KeyI', 'KeyU'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
 const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.ride.dark ? [] : [['KeyV', 'V', 'Outside view']]), ['KeyC', 'C', 'Close eyes', 1], ['KeyJ', 'J', 'Jump off']]
   : g.mode === 'queue' ? (g.slot > 0 ? [['KeyF', 'F', 'Push ahead']] : [])
   : g.mode === 'game' ? [['KeyE', TOUCH ? '' : 'Click', fair.label()], ['KeyJ', 'J', 'Leave']]
@@ -689,7 +690,7 @@ const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.
   : [...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';
 function setKeys() {
-  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map'], ...(g.mode === 'walk' ? [['Digit0', '0', 'Photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...chips()], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
+  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map'], ...(g.mode === 'walk' ? [['Digit0', '0', 'Photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...few(chips())], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
   $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; if (code === 'KeyE') fair.fire(false); }; return b; }));
   for (const c of ['Space', 'ShiftLeft', 'KeyC', 'KeyX', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyP', 'KeyR', 'KeyV', 'KeyJ', 'KeyB', 'KeyL', 'KeyO', 'KeyK', 'KeyY', 'KeyU', 'KeyI', 'KeyZ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
 }
