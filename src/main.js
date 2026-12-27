@@ -1,0 +1,563 @@
+import * as THREE from 'three';
+import { buildWorld, drawLogo, BINS, BENCHES, STALL, BOUNDS, POOLS, LAKES, floorAt } from './world.js';
+import { buildRides, YARDS } from './rides.js';
+import { buildMore, ZONES, LAND, RACKS } from './more.js';
+import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
+import { LINES } from './lines.js';
+import { connect, cleanCode } from './net.js';
+import { box, boxes, circles, pushOut, blocked, clearPath, camReach } from './collide.js';
+import { newMeters, stepMeters, dizzyLevel, cutLine, clamp } from './state.js';
+import * as audio from './audio.js';
+
+const best = Number(localStorage.getItem('jalwa')) || 0;
+const $ = id => document.getElementById(id), V = (x, y, z) => new THREE.Vector3(x, y, z);
+const renderer = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: true, powerPreference: 'high-performance' });
+const TOUCH = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).has('touch'); document.body.classList.toggle('touch', TOUCH);
+let ratio = Math.min(devicePixelRatio, TOUCH ? 1 : 1.25);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .92;
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .12, 520);
+const resize = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+
+{ const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
+await loadPeople(k => { $('stub').style.setProperty('--load', k); });
+const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
+const ALL = [...rides, ...ZONES]; // everything that counts as visited
+const gateBar = box(-4.9, 39.7, 4.9, 40.3, 1.2);
+const bar = new THREE.Mesh(new THREE.BoxGeometry(9.8, .14, .14), new THREE.MeshStandardMaterial({ color: '#e2374f' })); bar.position.set(0, 1.05, 40); scene.add(bar);
+
+// ---------- people ----------
+const everyone = [];
+const spawn = (look, x, z, yaw = 0, name) => { const p = new Person(look); p.name = name; p.who = look.kind || name; p.yaw = yaw; p.root.rotation.y = yaw; p.pos.set(x, 0, z); scene.add(p.root); everyone.push(p); return p; };
+const pick = a => a[Math.random() * a.length | 0];
+const me = spawn(LOOKS.player, 0, 64, Math.PI, 'player');
+const friends = ['golu', 'pintu', 'lala', 'bablu'].map((n, i) => { const f = spawn(LOOKS[n], -3 + i * 2, 66, Math.PI, n); f.route = []; return f; });
+const guard = spawn(LOOKS.guard, 4.2, 41.6, 0, 'guard'); circles.push({ x: 4.2, z: 41.6, r: .3, rz: .3, h: 1.8 });
+spawn(LOOKS.clerk, -14, 45.02, 0, 'clerk').pos.z = 44.2; spawn(LOOKS.nimbu, STALL.x, STALL.z - 1.35, 0, 'nimbu'); circles.push({ x: STALL.x, z: STALL.z - 1.35, r: .3, rz: .3, h: 1.8 });
+
+const slotZ = i => 46.2 + i * .98, SLOTS = 7;
+const queue = Array.from({ length: SLOTS }, (_, i) => { const p = spawn(CROWD[(i * 3 + 5) % CROWD.length], -14, slotZ(i), Math.PI); p.route = []; return p; });
+
+const nodes = []; // open spots people stroll between
+for (let x = -136; x <= 148; x += 6.7) for (let z = -236; z <= 35; z += 5) if (!blocked(x, z, 1.1)) nodes.push({ x, z });
+const inYard = n => YARDS.some(([a, b, c, d]) => n.x > a && n.x < c && n.z > b && n.z < d) || n.x > -125 && n.x < -96 && n.z > -109 && n.z < -86; // fenced off, or in the maze
+const spots = nodes.filter(n => !inYard(n));
+const crowd = Array.from({ length: TOUCH ? 24 : 50 }, (_, i) => { const near0 = spots.filter(n => Math.hypot(n.x, n.z - 5) < 60), s = pick(near0), p = spawn(CROWD[i % CROWD.length], s.x + Math.random(), s.z + Math.random(), Math.random() * 6); p.wait = Math.random() * 4; p.pace = 1 + Math.random() * .5; return p; });
+
+for (let i = 0; i < (TOUCH ? 8 : 16); i++) { const z = ZONES.filter(z => z.deep)[i % 5], a = i * 2.4, p = spawn(CROWD[(i * 5 + 2) % CROWD.length], z.x + Math.cos(a) * z.r * .6, z.z + Math.sin(a) * z.rz * .6, a); Object.assign(p, { home: z, wait: i % 4, pace: .8 }); crowd.push(p); } // people already in the pools
+for (const r of rides) { // strangers already on the rides; the first five seats are for our group
+  r.riders = r.seats.map((s, i) => {
+    if (i < 5 || Math.random() < (['wheel', 'ship', 'coaster'].includes(r.id) ? (r.id === 'wheel' ? .45 : .1) : TOUCH ? .85 : .6)) return null;
+    const p = new Person(pick(CROWD)); p.pose = 'sit'; s.add(p.root); p.root.position.y = -.92; return p;
+  });
+}
+const sitOn = (p, s) => { s.add(p.root); p.root.position.set(0, -.92, 0); p.root.rotation.y = 0; p.pose = 'sit'; };
+const standAt = (p, x, z, yaw) => { scene.add(p.root); p.pos.set(x, 0, z); p.yaw = yaw; p.root.rotation.y = yaw; p.pose = 'idle'; p.root.visible = true; };
+
+// ---------- game state ----------
+const g = { on: false, mode: 'walk', money: 1500, points: 0, ticket: false, inside: false, done: new Set(), slot: -1, ride: null, m: newMeters(), yaw: 0, pitch: -.12, look: { x: 0, y: 0 }, outside: false, vel: V(0, 0, 0), dist: 4.2, busy: false, down: 0, sick: 0, vomitIn: 0, fainted: false, won: false, done2: new Set(), water: null, under: 0, air: 1, carry: null };
+const stick = { x: 0, y: 0, on: false }, keys = {}, trail = [];
+
+const recent = []; let talking = false; const waiting = [];
+const NAMES = { golu: 'Golu', pintu: 'Pintu', lala: 'Lala', bablu: 'Bablu', guard: 'Guard', clerk: 'Ticket wala', nimbu: 'Nimbu wala', uncle: 'Chacha', aunty: 'Aunty', ladka: 'Launda', player: 'Tum' };
+function say(trigger, who, now) {
+  let c = LINES[trigger].filter(l => (!who || l.who === who) && ($('spice').checked || !l.spice));
+  c = c.filter(l => !recent.includes(l)).length ? c.filter(l => !recent.includes(l)) : c;
+  if (!c.length) return;
+  const l = pick(c); recent.push(l); if (recent.length > 14) recent.shift();
+  if (now) waiting.length = 0;
+  if (waiting.length < 2) waiting.push(l);
+  if (!talking) nextLine();
+}
+function nextLine() {
+  const l = waiting.shift(); if (!l) { talking = false; $('sub').textContent = ''; return; }
+  talking = true;
+  const name = document.createElement('b'); name.textContent = NAMES[l.who] + ': '; $('sub').replaceChildren(name, l.ro);
+  const near = everyone.filter(p => p.who === l.who && p.root.parent === scene).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0];
+  if (near) near.talk = 2.5;
+  const she = l.who === 'player' && me.look.woman;
+  audio.speak(she ? { ...l, who: 'didi', id: l.id + '_f' } : l, () => { talking = false; $('sub').textContent = ''; nextLine(); });
+}
+let toastT; const toast = t => { $('toast').textContent = t; clearTimeout(toastT); toastT = setTimeout(() => $('toast').textContent = '', 2600); };
+const score = (n, why) => { g.points = Math.max(0, g.points + n); if (g.points > best) try { localStorage.setItem('jalwa', g.points); } catch { /* private window */ } toast(`${why}  ${n > 0 ? '+' : ''}${n} points`); hud(); };
+const goal = () => !g.ticket ? { x: -14, z: 56 } : !g.inside ? { x: 0, z: 41 } : ALL.filter(r => !g.done.has(r.id)).map(r => ({ x: r.door.x, z: r.door.z, name: r.name, d: r.door.distanceToSquared(me.pos) })).sort((a, b) => a.d - b.d)[0];
+function hud() {
+  $('money').textContent = '₹' + g.money; $('points').textContent = 'Points ' + g.points;
+  const next = goal(), list = [['Buy a ticket', g.ticket], ['Show it at the gate', g.inside], [`Rides and pools: ${g.done.size} of ${ALL.length}`, g.done.size === ALL.length]]; if (g.inside && next) list.push(['Next: ' + next.name, false]);
+  $('tasks').replaceChildren(...list.map(([t, ok]) => { const li = document.createElement('li'); li.textContent = (ok ? '✓ ' : '○ ') + t; li.className = ok ? 'ok' : ''; return li; }));
+}
+const later = (f, s) => { timers.push({ f, s }); }, timers = []; // game time, so pause works
+function fade(f) { if (g.busy) return; g.busy = true; $('fade').style.opacity = 1; later(() => { f(); $('fade').style.opacity = 0; g.busy = false; }, .45); }
+
+// ---------- ticket line ----------
+const inLine = () => queue.filter(p => p !== me);
+function joinLine(front) {
+  g.mode = 'queue'; if (front) { queue.splice(1, 0, me); queue[2].stun = 1.4; me.route = [{ x: -12, z: 46.4 }]; audio.sfx('thud'); } else { queue.push(me); me.route = [{ x: -14, z: 55.6 }]; } g.slot = queue.indexOf(me); say(front ? 'shove' : 'line_join', front ? queue[2].who : null, true);
+  friends.forEach((f, i) => { f.route = [{ x: -11.4, z: 56.5 }, { x: -11.2, z: 48.5 + i * 1.5 }]; });
+  nextServe = 3.5;
+}
+function leaveLine() { queue.splice(queue.indexOf(me), 1); g.mode = 'walk'; trail.length = 0; friends.forEach(f => f.route = []); }
+let nextServe = 4;
+function serve(dt) {
+  if (queue[0] === me || (nextServe -= dt) > 0) return;
+  nextServe = 3.2 + Math.random();
+  const p = queue.shift(); if (!p) return;
+  p.route = [{ x: -11.6, z: 46.6 }, { x: -11.4, z: 57 }, { x: -18 - Math.random() * 3, z: 58 }]; p.leaving = 9; leavers.push(p);
+}
+const leavers = [];
+function stepLine(dt) {
+  serve(dt);
+  queue.forEach((p, i) => {
+    p.slotNow = i;
+    if (p.stun > 0) { p.stun -= dt; p.pose = 'fall'; return; }
+    if (!p.route.length) walkTo(p, { x: -14, z: slotZ(i) }, 1.5, dt, Math.PI); else followRoute(p, 2.2, dt);
+  });
+  for (let i = leavers.length - 1; i >= 0; i--) { const p = leavers[i]; followRoute(p, 1.7, dt); if (!p.route.length) { leavers.splice(i, 1); p.route = [{ x: -14, z: 56 }]; queue.push(p); } }
+}
+
+// ---------- movement ----------
+const turn = (p, yaw, dt, k = 9) => { let d = (yaw - p.yaw + Math.PI) % (Math.PI * 2); if (d < 0) d += Math.PI * 2; p.yaw += (d - Math.PI) * (1 - Math.exp(-dt * k)); p.root.rotation.y = p.yaw; };
+function walkTo(p, t, speed, dt, face) {
+  const dx = t.x - p.pos.x, dz = t.z - p.pos.z, d = Math.hypot(dx, dz);
+  if (d < .12) { p.pose = 'idle'; p.speed = 0; if (face !== undefined) turn(p, face, dt); return true; }
+  const s = Math.min(speed, d * 3 + .2); p.pos.x += dx / d * Math.min(d, s * dt); p.pos.z += dz / d * Math.min(d, s * dt);
+  p.pose = 'walk'; p.speed = s; turn(p, Math.atan2(dx, dz), dt); return false;
+}
+const followRoute = (p, speed, dt) => { if (p.route.length && walkTo(p, p.route[0], speed, dt)) p.route.shift(); };
+function stroll(p, dt) {
+  if (p.held) return;
+  if (p.stun > 0) { p.stun -= dt; p.pose = 'fall'; return; }
+  if (!p.home && p.pos.distanceToSquared(me.pos) > 6400 && g.mode === 'walk') { const c = spots.filter(n => { const d = Math.hypot(n.x - me.pos.x, n.z - me.pos.z); return d > 45 && d < 70; }); if (c.length) { const n = pick(c); p.pos.set(n.x, 0, n.z); p.goal = null; } } // the crowd follows you round the big park
+  if (p.goal) {
+    if (walkTo(p, p.goal, p.pace, dt)) p.goal = null;
+    if ((p.left -= dt) < 0) p.goal = null;
+  } else if ((p.wait -= dt) < 0) {
+    p.wait = 1 + Math.random() * 6;
+    if (p.home) { const z = p.home, a = Math.random() * 6.28, k = Math.sqrt(Math.random()) * .65, t = { x: z.x + Math.cos(a) * z.r * k, z: z.z + Math.sin(a) * z.rz * k }; if (z.id === 'raindance' || Math.random() < .4) p.dancing = 5; else if (clearPath(p.pos, t)) { p.goal = t; p.left = 8; } return; }
+    for (let i = 0; i < 12; i++) { const n = p.near?.length && i < 9 ? pick(p.near) : pick(p.near = spots.filter(q => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < 22).concat(spots[0])), d = Math.hypot(n.x - p.pos.x, n.z - p.pos.z); if (d > 3 && d < 22 && clearPath(p.pos, n)) { p.goal = { x: n.x + Math.random() * .8 - .4, z: n.z + Math.random() * .8 - .4 }; p.left = d / p.pace + 3; break; } }
+  } else p.pose = p.dancing > 0 ? 'dance' : 'idle';
+  p.dancing = Math.max(0, (p.dancing || 0) - dt);
+}
+let bumpT = 0;
+function separate() { // people never stand inside each other
+  const a = everyone.filter(p => p.root.parent === scene && !p.held && !p.fly && !(p === me && g.mode !== 'walk') && p !== guard && p.name !== 'clerk' && p.name !== 'nimbu' && !queue.includes(p) && !leavers.includes(p));
+  for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+    const p = a[i], q = a[j], dx = q.pos.x - p.pos.x, dz = q.pos.z - p.pos.z, d = Math.hypot(dx, dz);
+    if (d >= .62 || d < .001) continue;
+    const k = (.62 - d) / d / 2; p.pos.x -= dx * k; p.pos.z -= dz * k; q.pos.x += dx * k; q.pos.z += dz * k;
+    if (p === me && q.pace && g.vel.length() > 2 && time > bumpT) { bumpT = time + 7; audio.sfx('thud'); if (LINES.bump.some(l => l.who === q.who)) say('bump', q.who); }
+  }
+  for (const p of a) pushOut(p.pos, .33);
+}
+function moveMe(dt) {
+  if (g.down > 0) { g.down -= dt; me.pose = 'fall'; g.vel.set(0, 0, 0); return; }
+  if (g.sick > 0) { g.sick -= dt; me.pose = 'vomit'; g.vel.set(0, 0, 0); return; }
+  let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const n = Math.hypot(f, s) || 1, run = keys.ShiftLeft || keys.ShiftRight, top = run ? 5.6 : 2.9, diz = clamp((g.m.dizzy - 40) / 50);
+  const want = V((-Math.sin(g.yaw) * f + Math.cos(g.yaw) * s) / n * top, 0, (-Math.cos(g.yaw) * f - Math.sin(g.yaw) * s) / n * top);
+  if ((f || s) && diz) { const w = Math.sin(time * 1.9) * diz * 1.9; want.x += Math.cos(g.yaw) * w; want.z -= Math.sin(g.yaw) * w; if (Math.random() < dt * diz * (run ? .45 : .14)) fall(); }
+  if (stick.on) { const m = Math.hypot(stick.x, stick.y); want.set((Math.cos(g.yaw) * stick.x + Math.sin(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2), 0, (-Math.sin(g.yaw) * stick.x + Math.cos(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2)); }
+  if (g.water) want.multiplyScalar(g.under ? .8 : 1 + floorAt(me.pos.x, me.pos.z) * .4);
+  g.vel.lerp(want, 1 - Math.exp(-dt * 10));
+  for (let i = 0; i < 2; i++) { me.pos.x += g.vel.x * dt / 2; me.pos.z += g.vel.z * dt / 2; pushOut(me.pos, .35); }
+  const v = me.speed = g.vel.length();
+  if (g.under) { me.pose = 'swim'; if (v > .3) turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 6); }
+  else if (g.carry || (g.five = Math.max(0, (g.five || 0) - dt)) > 0) { me.pose = 'lift'; if (v > .3) turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 12); }
+  else if (v > .3) { me.pose = 'walk'; turn(me, Math.atan2(g.vel.x, g.vel.z), dt, 12); }
+  else if (keys.KeyN || (g.bearDance = Math.max(0, (g.bearDance || 0) - dt)) > 0) { me.pose = 'dance'; if (time > danceT) { danceT = time + 9; say('dance'); friends.forEach(p => p.dancing = 7); crowd.forEach(p => { if (p.pos.distanceTo(me.pos) < 7) { p.goal = null; p.wait = 6; p.dancing = 6; } }); if (!g.danced) { g.danced = true; score(30, 'Snake dance!'); } } }
+  else me.pose = 'idle';
+  const last = trail[trail.length - 1]; if (!last || Math.hypot(last.x - me.pos.x, last.z - me.pos.z) > .35) { trail.push({ x: me.pos.x, z: me.pos.z }); if (trail.length > 60) trail.shift(); }
+}
+let danceT = 0;
+function beside(i, side) { // a spot to the left or right of your own path, so friends do not block the camera
+  const a = trail[i], b = trail[i + 2]; if (!a || !b) return a;
+  const d = Math.hypot(b.x - a.x, b.z - a.z) || 1, t = { x: a.x - (b.z - a.z) / d * 1.5 * side, z: a.z + (b.x - a.x) / d * 1.5 * side };
+  return clearPath(a, t) ? t : a;
+}
+function stepFriends(dt) {
+  friends.forEach((f, i) => {
+    if (f.root.parent !== scene || f.held || f.fly) return;
+    f.dancing = Math.max(0, (f.dancing || 0) - dt);
+    if (f.route.length) return followRoute(f, 3, dt);
+    if (g.mode === 'queue') { f.pose = 'idle'; return; }
+    const t = beside(trail.length - 3 - (i >> 1) * 4, i % 2 ? 1 : -1), d = f.pos.distanceTo(me.pos);
+    if (d > 25) { const b = trail[0] || me.pos; f.pos.set(b.x, 0, b.z); return; }
+    if (t && d > 1.8 + i * .5 && g.mode === 'walk') walkTo(f, t, d > 7 ? 6.2 : d > 4 ? 4.2 : 2.9, dt);
+    else { f.pose = f.dancing > 0 ? 'dance' : 'idle'; turn(f, Math.atan2(me.pos.x - f.pos.x, me.pos.z - f.pos.z), dt, 4); }
+  });
+}
+function fall() { if (g.down > 0) return; g.down = 2.2; audio.sfx('thud'); say('fall'); }
+
+// ---------- vomit ----------
+const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(.035, 6, 5), new THREE.MeshStandardMaterial({ color: '#b9b23a', roughness: .3 }), 90), dropData = [], dm = new THREE.Matrix4();
+drops.frustumCulled = false; scene.add(drops); for (let i = 0; i < 90; i++) drops.setMatrixAt(i, dm.makeScale(0, 0, 0));
+const puddles = [];
+function vomit() {
+  g.sick = 2.4; audio.sfx('ulti');
+  const bin = BINS.find(([x, z]) => Math.hypot(x - me.pos.x, z - me.pos.z) < 2);
+  if (bin) me.yaw = Math.atan2(bin[0] - me.pos.x, bin[1] - me.pos.z);
+  const fx = Math.sin(me.yaw), fz = Math.cos(me.yaw);
+  me.root.rotation.y = me.yaw;
+  dropData.length = 0;
+  for (let i = 0; i < 90; i++) dropData.push({ t: -.35 - (i / 30 | 0) * .6 - Math.random() * .3, x: me.pos.x + fx * .55, z: me.pos.z + fz * .55, vx: fx * (.7 + Math.random() * .5) + Math.random() * .4 - .2, vz: fz * (.7 + Math.random() * .5) + Math.random() * .4 - .2 });
+  if (bin) { say('vomit_bin'); score(20, 'Vomited in the bin'); }
+  else {
+    say('vomit'); score(-20, 'Vomited on the ground');
+    const m = new THREE.Mesh(new THREE.CircleGeometry(.42, 18), new THREE.MeshStandardMaterial({ color: '#a9a23c', roughness: .2 })); m.rotation.x = -Math.PI / 2; m.scale.x = 1.3;
+    m.position.set(me.pos.x + fx * 1.05, .085 + puddles.length * .002, me.pos.z + fz * 1.05); scene.add(m); puddles.push(m); if (puddles.length > 5) scene.remove(puddles.shift());
+  }
+  later(() => { g.m.dizzy = Math.min(g.m.dizzy, 25); }, 2.2);
+}
+function stepDrops(dt) {
+  if (!dropData.length) return; let live = false;
+  dropData.forEach((d, i) => { d.t += dt; const y = 1.15 - 4.9 * d.t * d.t, on = d.t > 0 && y > .08; live ||= d.t < .6; const k = on ? 1 : 0; dm.makeScale(k, k, k).setPosition(d.x + d.vx * d.t, Math.max(y, 0), d.z + d.vz * d.t); drops.setMatrixAt(i, dm); });
+  drops.instanceMatrix.needsUpdate = true; if (!live) dropData.length = 0;
+}
+
+// ---------- rides ----------
+function board(r, follow) {
+  if (!follow) net?.send({ t: 'board', r: r.id });
+  r.riding = true; if (r.id === 'coaster') say('golu_out'); else say('board');
+  later(() => fade(() => {
+    const group = r.id === 'coaster' ? friends.filter(f => f.name !== 'golu') : friends;
+    if (r.need) hold(null); r.start(); g.ride = r; g.mode = 'ride'; g.look.x = g.look.y = 0; g.outside = false; g.fainted = false; g.said = {}; g.m.breath = 1;
+    sitOn(me, r.seats[0]); group.forEach((f, i) => { f.route = []; if (r.seats[i + 1]) sitOn(f, r.seats[i + 1]); });
+    if (r.drive) toast('Drive with the move keys');
+  }), 1.6);
+  g.mode = 'boarding';
+}
+function leaveRide(r) { // everyone back outside the door
+  const d = r.door; standAt(me, d.x, d.z + 1.2, 0); g.yaw = Math.PI; g.pitch = -.12; g.mode = 'walk'; g.ride = null; g.vel.set(0, 0, 0); trail.length = 0; audio.setWind(0);
+  friends.forEach((f, i) => { if (f.root.parent !== scene) standAt(f, d.x - 2.4 + i * 1.2 + (i > 1 ? 1.2 : 0), d.z + .7, 0); pushOut(f.pos, .35); }); pushOut(me.pos, .35);
+}
+function endRide() {
+  const r = g.ride; if (g.busy) return;
+  fade(() => {
+    leaveRide(r);
+    const first = !g.done.has(r.id); g.done.add(r.id);
+    if (g.fainted) score(first ? 30 : 5, r.name + ' (fainted)'); else score(first ? 100 : 20, r.name + ' done!');
+    const lvl = dizzyLevel(g.m.dizzy);
+    if (lvl === 'ulti') { toast('You feel sick! Run to a dustbin'); g.vomitIn = 7; } else say(lvl === 'ok' ? 'after_ok' : 'after_dizzy');
+    if (g.done.size === ALL.length && !g.won) { g.won = true; later(() => { audio.sfx('win'); say('win', null, true); score(200, 'You finished the whole park!'); friends.forEach(f => f.dancing = 9); }, 5); }
+    hud();
+  });
+}
+let screamT = 0;
+function stepRides(dt) {
+  for (const r of rides) {
+    const mine = g.ride === r; r.riding = mine || g.jumped === r;
+    if (!mine && r.G) { const far = Math.hypot(r.door.x - camera.position.x, r.door.z - camera.position.z); r.G.visible = far < (TOUCH ? 110 : 190); if (far > 85) continue; } else if (r.G) r.G.visible = true;
+    const done = r.update(dt, mine, keys); if (r.bang) { r.bang = false; audio.sfx('thud'); }
+    if (mine) { me.root.getWorldPosition(head); if (g.lastHead && dt > 0) g.rideVel = head.clone().sub(g.lastHead).divideScalar(dt); g.lastHead = head.clone(); }
+    for (const p of r.riders) if (p) p.pose = r.thrill > .62 ? 'scream' : 'sit';
+    if (!mine) continue;
+    const yell = stepMeters(g.m, { thrill: r.thrill, spin: r.spin, scream: keys.Space, eyes: keys.KeyC }, dt);
+    me.pose = yell ? 'scream' : 'sit'; friends.forEach(f => { if (f.root.parent !== scene) f.pose = r.thrill > .6 ? 'scream' : 'sit'; });
+    if (yell && time > screamT) { screamT = time + 1.05; audio.scream(.75 + Math.random() * .15); }
+    if (r.thrill > .65 && Math.random() < dt * 1.1) audio.scream(1 + Math.random() * .6);
+    if (r.lift && (r.clack = (r.clack || 0) + dt) > .16) { r.clack = 0; audio.sfx('clack'); }
+    audio.setWind(r.wind);
+    if (r.moment && !g.said[r.moment]) { g.said[r.moment] = 1; const m = r.moment; say(m, null, true); later(() => { if (g.ride === r && r.moment === m) say(m); }, 5); }
+    if (g.m.fear >= 100 && !g.fainted) { g.fainted = true; $('fade').style.opacity = .94; say('faint', null, true); later(() => { if (!g.busy) $('fade').style.opacity = 0; g.m.fear = 45; }, 3); }
+    if (done && g.ride === r) endRide();
+  }
+}
+
+// ---------- mats and tubes ----------
+const props = { tube: new THREE.Mesh(new THREE.TorusGeometry(.42, .15, 10, 24).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: .35 })), mat: new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, .95, 14).rotateZ(1.2), new THREE.MeshStandardMaterial({ color: '#1c62c4' })) };
+props.tube.position.y = .98; props.mat.position.set(0, 1.25, -.27); for (const m of Object.values(props)) { m.visible = false; m.castShadow = true; me.root.add(m); }
+function hold(kind) { g.item = kind; for (const k in props) props[k].visible = k === kind; }
+// ---------- playing with real friends ----------
+const pals = new Map(); let net = null;
+function nameTag(p, text) {
+  p.tag?.removeFromParent(); p.tag?.material.map.dispose(); p.tag?.material.dispose();
+  const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 256; c.height = 56; x.font = '700 30px system-ui'; const w = Math.min(250, x.measureText(text).width + 28);
+  x.fillStyle = '#10203ae0'; x.beginPath(); x.roundRect(128 - w / 2, 4, w, 48, 12); x.fill(); x.fillStyle = '#ffd84d'; x.textAlign = 'center'; x.fillText(text, 128, 39, 236);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; p.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); p.tag.scale.set(1.5, .33, 1); p.tag.position.y = 2.1; p.root.add(p.tag);
+}
+function dropPal(i) { const p = pals.get(i); if (!p) return; toast(p.net.n + ' left'); p.root.removeFromParent(); pals.delete(i); friends.forEach(f => f.bumped = false); }
+function onNet(m) {
+  if (m.t === 'end') return [...pals.keys()].forEach(dropPal);
+  if (m.t === 'bye') return dropPal(m.i);
+  let p = pals.get(m.i);
+  if (m.t === 's') {
+    if (!p) { p = new Person(HEROES[m.h]); p.pos.set(m.x, m.y, m.z); p.yaw = m.w; p.net = { h: m.h }; scene.add(p.root); pals.set(m.i, p); audio.sfx('coin'); toast(m.n + ' joined the park'); }
+    if (p.net.h !== m.h) p.wear(HEROES[m.h]); if (p.net.n !== m.n) nameTag(p, m.n); p.net = m; return;
+  }
+  if (m.t === 'splash') return splashAt(m.x, m.z, 30);
+  const mine = m.to === net?.id, who = mine ? me : pals.get(m.to);
+  if (m.t === 'pant' && who?.pant) { who.pant.value = 1; audio.sfx('tear'); if (mine) toast((p?.net.n || 'Someone') + ' pulled your pants down!'); later(() => { if (who.pant) who.pant.value = 0; }, 9); }
+  if (m.t === 'five') { if (mine) { g.five = .9; audio.sfx('clap'); toast('High five with ' + (p?.net.n || 'a friend')); } }
+  if (m.t === 'board') { // whoever stands at the same door rides along; for everyone else the ride still starts at the same moment
+    const r = rides.find(r => r.id === m.r); if (!r || g.ride === r || g.jumped === r) return;
+    if (g.on && g.mode === 'walk' && g.ticket && g.inside && !g.busy && !g.carry && r.door.distanceTo(me.pos) < 8) { toast('Riding with ' + (p?.net.n || 'a friend')); board(r, true); } else later(() => { if (g.ride !== r) r.start(); }, 1.9);
+  }
+}
+function stepPals(dt) {
+  let n = 0; friends.forEach(f => f.bumped = false);
+  for (const p of pals.values()) {
+    const s = p.net, r = s.r && rides.find(r => r.id === s.r), k = r ? Math.min(r.seats.length - 1, n++ + (g.ride === r ? 1 : 0)) : 0;
+    if (r) { const seat = r.seats[k]; if (p.root.parent !== seat) sitOn(p, seat); p.pose = s.p; for (const f of friends) if (f.root.parent === seat) f.bumped = true; }
+    else {
+      if (p.root.parent !== scene) standAt(p, s.x, s.z, s.w);
+      const far = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) > 8, e = far ? 1 : 1 - Math.exp(-dt * 10); p.pos.x += (s.x - p.pos.x) * e; p.pos.y += (s.y - p.pos.y) * e; p.pos.z += (s.z - p.pos.z) * e;
+      turn(p, s.w, dt); p.pose = s.p; p.speed = s.v;
+    }
+    p.detail(true); p.update(dt, time);
+  }
+}
+setInterval(() => { if (!net?.live) return; const r = g.mode === 'ride' ? g.ride.id : null, f = v => Math.round(v * 100) / 100; if (!r) head.copy(me.pos); else me.root.getWorldPosition(head); net.send({ t: 's', n: NAMES.player === 'You' ? 'Player' : NAMES.player, h: hero, x: f(head.x), y: f(head.y), z: f(head.z), w: f(me.yaw), v: f(me.speed || 0), p: g.mode === 'air' ? 'fly' : me.pose, r }); }, 100);
+// ---------- things you can do ----------
+const SHOP = [['Buy tea and samosa', 40, 15], ['Buy a burger', 80, 20], ['Buy lunch', 150, 40], ['Buy juice', 40, 30], ['Buy sunglasses', 100, 0], ['Buy a photo', 50, 0]];
+const near = (x, z, r) => Math.hypot(x - me.pos.x, z - me.pos.z) < r;
+function action() {
+  if (g.busy || g.down > 0 || g.sick > 0) return null;
+  if (g.mode === 'queue') return queue[0] === me && near(-14, slotZ(0), .4) ? ['Buy ticket ₹600', () => { g.money -= 600; g.ticket = true; audio.sfx('coin'); say('ticket', null, true); leaveLine(); hud(); }] : ['Leave the line', () => { leaveLine(); me.route = []; standAt(me, -11.9, clamp(me.pos.z, 47, 60), 0); }];
+  if (g.mode === 'sit') return ['Stand up', () => { const b = g.bench; standAt(me, b[0] + Math.sin(b[2]) * .95, b[1] + Math.cos(b[2]) * .95, b[2]); g.mode = 'walk'; }];
+  if (g.mode !== 'walk') return null;
+  if (!g.ticket && near(-14, 55.8, 2.6)) return ['Join the ticket line', () => joinLine()];
+  if (!g.ticket && near(-12.4, 46.3, 2.4)) return ['Push in at the counter', () => joinLine(true)];
+  if (!g.inside && near(0, 41, 4.4) && me.pos.z > 40) return ['Show ticket to the guard', () => {
+    if (!g.ticket) { audio.sfx('no'); return say('gate_no', null, true); }
+    g.inside = true; boxes.splice(boxes.indexOf(gateBar), 1); say('gate_ok', null, true); later(() => say('park_in'), 3); hud();
+  }];
+  for (const r of rides) if (near(r.door.x, r.door.z, 2.8)) return r.need && g.item !== r.need ? [`Take a ${r.need} first`, () => { audio.sfx('no'); toast(`Get a ${r.need} from the yellow ${r.need.toUpperCase()}S stand`); }] : ['Ride ' + r.name, () => board(r)];
+  if (near(STALL.x, STALL.z + 1.6, 1.9)) return ['Buy lemon water ₹30', () => { if (g.money < 30) return say('nimbu_poor'); g.money -= 30; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - 45); g.vomitIn = 0; say('nimbu', null, true); hud(); }];
+  for (const k of RACKS) if (near(k.x, k.z, 2.4)) return g.item === k.kind ? ['Put the ' + k.kind + ' back', () => hold(null)] : ['Take a ' + k.kind, () => { hold(k.kind); audio.sfx('coin'); toast(k.kind === 'mat' ? 'Now go to a mat slide' : 'Now go to a tube slide, or float in a pool'); }];
+  for (let i = 0; i < SHOP.length; i++) if (near(50.4, -14 - i * 8.6, 2.6)) { const [t, cost, cure] = SHOP[i]; return [`${t} ₹${cost}`, () => { if (g.money < cost) { audio.sfx('no'); return toast('Not enough money'); } g.money -= cost; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - cure); g.m.fear = Math.max(0, g.m.fear - cure); score(10, 'Nice!'); }]; }
+  for (const l of LAND) if (near(l.x, l.z, l.r) && !g.done2.has(l.name)) return l.note ? ['Look at ' + l.name, () => { g.done2.add(l.name); toast(l.note); }] : [l.bear ? 'Dance with the bear' : 'Take a selfie at ' + l.name, () => { g.done2.add(l.name); audio.sfx('coin'); if (l.bear) { say('bear', null, true); g.bearDance = 7; friends.forEach(f => f.dancing = 7); } else { $('fade').style.background = '#fff'; $('fade').style.opacity = .9; later(() => { $('fade').style.opacity = 0; }, .1); later(() => { $('fade').style.background = '#000'; }, .6); } score(l.bear ? 40 : 15, l.bear ? 'Bear dance!' : 'Selfie taken'); }];
+  for (const b of BENCHES) if (near(b[0], b[1], 1.5)) return ['Sit and rest', () => { g.mode = 'sit'; g.bench = b; g.vel.set(0, 0, 0); me.pos.set(b[0], -.36, b[1]); me.yaw = me.root.rotation.y = b[2]; me.pose = 'sit'; say('sit'); }];
+  return null;
+}
+function press(code) {
+  if (code === 'KeyE') action()?.[1]();
+  if (code === 'KeyM') toast(audio.toggleMute() ? 'Sound off' : 'Sound on');
+  if (code === 'KeyV' && g.mode === 'ride') g.outside = !g.outside;
+  if (code === 'KeyH') $('help').hidden = !$('help').hidden;
+  if (code === 'KeyJ' && g.mode === 'ride' && !g.busy) return jumpOff();
+  if (g.water && g.mode === 'walk') {
+    if (code === 'KeyF' && time > cutT) { cutT = time + .9; const p = mate(3.5); const sx = me.pos.x - Math.sin(g.yaw) * 1.2, sz = me.pos.z - Math.cos(g.yaw) * 1.2; splashAt(sx, sz, 30); net?.send({ t: 'splash', x: sx, z: sz }); if (p) { p.stunWet = 1; if (friends.includes(p)) say('wet', p.who); if (!g.said.wet) { g.said.wet = 1; score(10, 'Splash!'); } } return; }
+    if (code === 'KeyG') return g.carry ? throwMate() : liftMate();
+    if (code === 'KeyP') { const f = [...friends, ...pals.values()].filter(f => f.pant).filter(f => f.root.parent === scene && !f.held && f.pos.distanceTo(me.pos) < 2.8 && !f.pant.value).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!f) return toast('Get closer to a friend'); f.pant.value = 1; audio.sfx('tear'); f.talk = 2; if (f.net) net?.send({ t: 'pant', to: f.net.i }); else say('pant', f.who, true); score(25, 'Pants down!'); later(() => { f.pant.value = 0; }, 9); return; }
+  }
+  if (code === 'KeyR' && g.mode === 'walk' && time > cutT) {
+    const pal = [...pals.values()].find(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3); if (pal) { cutT = time + 1; g.five = .9; audio.sfx('clap'); net?.send({ t: 'five', to: pal.net.i }); return; }
+    const p = crowd.filter(c => near(c.pos.x, c.pos.z, 4) && !(c.stun > 0)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!p) return toast('Nobody is close enough');
+    cutT = time + 2; p.goal = null; p.wait = 5; p.dancing = 4; g.five = .9; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); audio.sfx('clap'); say('hi5', p.who, true); if (!p.met) { p.met = true; score(10, 'New friend!'); } return;
+  }
+  if (code === 'KeyF' && g.mode === 'queue') {
+    if (g.slot <= 0 || me.route.length || time < cutT) return; cutT = time + 1.5;
+    const r = cutLine(g.slot, queue.length - 1, Math.random()); queue.splice(g.slot, 1); queue.splice(r.index, 0, me);
+    if (r.caught) { me.route = [{ x: -11.8, z: 46.8 }, { x: -11.8, z: 56.4 }, { x: -14, z: 56 }]; audio.sfx('no'); say('line_caught', null, true); score(-20, 'Caught! Back of the line'); } else { const v = queue[r.index + 1]; if (v) v.stun = 1.2; audio.sfx('thud'); if (v && Math.random() < .5) say('shove', v.who, true); else say('line_cut', null, true); score(15, 'You pushed ahead!'); }
+  } else if (code === 'KeyF' && g.mode === 'walk' && time > cutT) {
+    const p = crowd.filter(c => near(c.pos.x, c.pos.z, 4)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!p) return toast('Nobody is close enough');
+    cutT = time + 5; p.goal = null; p.wait = 6; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); me.talk = 2; say('taana', null, true); say('reply', p.who);
+  }
+}
+let cutT = 0;
+
+// ---------- jumping off, falling, drowning ----------
+function jumpOff() {
+  const r = g.ride; me.root.getWorldPosition(head); if (head.y < 1.6 || r.dark) return fade(() => { leaveRide(r); toast('You got off early'); });
+  g.jumped = r; g.from = head.y + .5; standAt(me, head.x, head.z, me.yaw); me.pos.y = head.y + .3; g.vel.copy(g.rideVel || V(0, 0, 0)).clampLength(0, 14); g.vel.y = Math.max(0, g.vel.y) + 2.4; g.ride = null; g.mode = 'air'; g.yaw = Math.atan2(me.pos.x - r.door.x, me.pos.z - r.door.z) + Math.PI; g.pitch = -.35; audio.scream(.8); say('jump', null, true);
+}
+function die(why) { g.mode = 'dead'; me.pose = 'fall'; g.vel.set(0, 0, 0); if (g.carry) { g.carry.held = false; g.carry = null; } audio.setWind(0); $('deadwhy').textContent = why; $('dead').hidden = false; document.exitPointerLock?.(); g.freePointer = true; say('dead', null, true); score(-50, 'Ouch'); }
+function revive() {
+  if (g.mode !== 'dead') return; $('dead').hidden = true; g.freePointer = false; if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {});
+  const r = g.jumped, z = g.water; g.jumped = null; g.water = null; g.air = 1; g.under = 0; Object.assign(g.m, newMeters()); g.money = Math.max(0, g.money - 100); me.pos.y = 0;
+  if (r) leaveRide(r); else { const d = z?.door || V(0, 0, 30); standAt(me, d.x, d.z + 1, 0); g.mode = 'walk'; } hud(); toast('Hospital bill ₹100');
+}
+function stepAir(dt) {
+  g.vel.y -= 9.8 * dt; me.pos.addScaledVector(g.vel, dt); me.pose = 'fly'; turn(me, Math.atan2(g.vel.x, g.vel.z), dt); audio.setWind(clamp(-g.vel.y / 15));
+  const lake = LAKES.some(([x, z, a, b]) => Math.hypot((me.pos.x - x) / a, (me.pos.z - z) / b) < 1) && !(Math.hypot(me.pos.x - 20, me.pos.z + 87) < 15) || POOLS.some(p => p.d > .9 && Math.hypot((me.pos.x - p.x) / p.r, (me.pos.z - p.z) / p.rz) < .8);
+  if (me.pos.y > 0) return; me.pos.y = lake ? -.6 : 0; const h = g.from;
+  if (lake) { splashAt(me.pos.x, me.pos.z, 90); audio.sfx('thud'); g.mode = 'wait'; say('splash', null, true); score(60, 'Lucky water landing'); return later(() => fade(() => { leaveRide(g.jumped); g.jumped = null; }), 1.4); }
+  audio.sfx('thud'); if (h > 5) return die(`${NAMES.player} fell ${h.toFixed(0)} metres and died.`);
+  g.mode = 'wait'; me.pose = 'fall'; g.m.dizzy = Math.min(100, g.m.dizzy + 45); score(-10, 'That hurt'); later(() => fade(() => { leaveRide(g.jumped); g.jumped = null; }), 1.8);
+}
+
+// ---------- water fun ----------
+const mate = r => [...friends, ...crowd.filter(p => p.who !== 'aunty')].filter(p => p.root.parent === scene && !p.held && p.pos.distanceTo(me.pos) < r).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0];
+const wet = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 6, 5), new THREE.MeshStandardMaterial({ color: '#d8f4ff', roughness: .1, transparent: true, opacity: .8 }), 160), wetD = Array.from({ length: 160 }, () => null); let wetI = 0; wet.frustumCulled = false; scene.add(wet); for (let i = 0; i < 160; i++) wet.setMatrixAt(i, dm.makeScale(0, 0, 0));
+function splashAt(x, z, n) { audio.sfx('splash'); for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = .5 + Math.random() * 2; wetD[wetI++ % 160] = { x, z, y: 0, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 2 + Math.random() * 3 }; } }
+function stepWet(dt) { let any = false; wetD.forEach((d, i) => { if (!d) return; any = true; d.vy -= 9.8 * dt; d.x += d.vx * dt; d.z += d.vz * dt; d.y += d.vy * dt; const k = d.y < -.2 ? 0 : 1; dm.makeScale(k, k, k).setPosition(d.x, d.y, d.z); wet.setMatrixAt(i, dm); if (!k) wetD[i] = null; }); if (any) wet.instanceMatrix.needsUpdate = true; }
+function liftMate() { const p = mate(2.4); if (!p) return toast('Get closer to someone'); g.carry = p; p.held = true; p.goal = null; p.route = []; if (friends.includes(p)) say('thrown', p.who, true); }
+function throwMate() { const p = g.carry; g.carry = null; p.fly = V(-Math.sin(g.yaw) * 5.5, 4.2, -Math.cos(g.yaw) * 5.5); score(20, 'Big throw!'); }
+function stepWater(dt) {
+  const z = ZONES.find(z => Math.hypot((me.pos.x - z.x) / z.r, (me.pos.z - z.z) / z.rz) < 1), pool = z?.deep ? z : null;
+  if (pool && !g.water) { splashAt(me.pos.x, me.pos.z, 12); if (pool.deep > .4) say('water_in'); toast(pool.line); }
+  g.water = pool; g.inZone = z ? (g.inZone || 0) + dt : 0;
+  if (z && !g.done.has(z.id) && (z.quick || g.inZone > 5)) { g.done.add(z.id); audio.sfx('win'); score(80, z.name + ' done!'); hud(); }
+  const float = g.item === 'tube', dive = !float && pool && pool.deep > .9 && keys.KeyX && floorAt(me.pos.x, me.pos.z) < -.75 && !g.carry;
+  if (dive && !g.under) splashAt(me.pos.x, me.pos.z, 24);
+  if (g.under && !dive) { splashAt(me.pos.x, me.pos.z, 18); if (g.air < .45) { say('breath', null, true); if (!g.said.breath) { g.said.breath = 1; score(30, 'Long dive!'); } } }
+  g.under = dive ? g.under + dt : 0; g.air = clamp(g.air + (dive ? -dt / 14 : dt / 5));
+  if (g.air <= 0) return die(`${NAMES.player} stayed under water too long.`);
+  if (pool?.id === 'wavepool') { const w = pool.wave(me.pos.x - pool.x, me.pos.z - pool.z, time); if (w > .28 && !dive) { me.pos.z += w * 3 * dt; if (w > .42 && Math.random() < dt * .5) splashAt(me.pos.x, me.pos.z, 14); } }
+  const p = g.carry; if (p) { p.pose = 'fly'; p.pos.set(me.pos.x, me.pos.y + 1.55, me.pos.z); p.yaw = me.yaw + 1.57; p.root.rotation.y = p.yaw; if (!pool) { g.carry = null; p.held = false; } }
+  for (const p of everyone) {
+    if (p.fly) { p.fly.y -= 9.8 * dt; p.pos.addScaledVector(p.fly, dt); p.pose = 'fly'; if (p.pos.y < floorAt(p.pos.x, p.pos.z) + .1 && p.fly.y < 0) { splashAt(p.pos.x, p.pos.z, 50); p.fly = null; p.held = false; pushOut(p.pos, .35); if (!friends.includes(p)) p.stun = 1; } }
+    else if (!p.held && p.root.parent === scene && g.mode !== 'sit' && (p !== me || g.mode === 'walk')) p.pos.y += ((p === me && dive ? -.95 : p === me && float ? Math.max(-.72, floorAt(p.pos.x, p.pos.z)) + (pool ? pool.wave(p.pos.x - pool.x, p.pos.z - pool.z, time) : 0) : floorAt(p.pos.x, p.pos.z)) - p.pos.y) * (1 - Math.exp(-dt * 8));
+  }
+}
+
+// ---------- camera ----------
+const eye = V(0, 0, 0), q = new THREE.Quaternion(), look = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YXZ'), head = V(0, 0, 0), want = V(0, 0, 0);
+function moveCamera(dt) {
+  const diz = clamp((g.m.dizzy - 35) / 60), roll = Math.sin(time * 1.3) * diz * .16; let fov = 62;
+  me.root.visible = true;
+  const dark = !!(g.ride?.dark); if (dark !== g.isDark) { g.isDark = dark; scene.environmentIntensity = dark ? .1 : 1.35; sun.intensity = dark ? 0 : 4.6; }
+  if (g.mode === 'ride' && !g.outside) {
+    const s = g.ride.seats[0]; s.updateWorldMatrix(true, false); s.getWorldQuaternion(q);
+    camera.position.copy(eye.set(0, .72, .12).applyMatrix4(s.matrixWorld)); camera.quaternion.copy(q).multiply(look.setFromEuler(eu.set(g.look.y, Math.PI + g.look.x, roll)));
+    me.root.visible = false; fov = 72 + g.ride.wind * 14;
+  } else if (g.mode === 'ride') {
+    me.root.getWorldPosition(head); camera.position.copy(g.ride.view); camera.up.set(0, 1, 0); camera.lookAt(head); fov = clamp(1900 / camera.position.distanceTo(head), 28, 62);
+  } else {
+    head.set(me.pos.x, (g.under ? .9 : 1.6) + me.pos.y, me.pos.z);
+    const cp = Math.cos(g.pitch); want.set(head.x + Math.sin(g.yaw) * cp * 4.2, head.y + .25 - Math.sin(g.pitch) * 4.2, head.z + Math.cos(g.yaw) * cp * 4.2);
+    const reach = g.mode === 'air' ? 4.2 : Math.max(.05, camReach(head, want)) * 4.2; // falling off a ride: stay behind, never inside the car
+    g.dist = reach < g.dist ? reach : g.dist + (reach - g.dist) * (1 - Math.exp(-dt * 4)); // in at once, out slowly
+    camera.position.copy(head).lerp(want, g.dist / 4.2); camera.quaternion.setFromEuler(eu.set(g.pitch - .05, g.yaw, roll)); me.root.visible = g.dist > .9;
+  }
+  for (const p of everyone) if (p !== me) p.root.visible = !p.bumped && (g.mode === 'ride' || Math.hypot(p.pos.x - camera.position.x, p.pos.z - camera.position.z) > .8);
+  if (Math.abs(camera.fov - fov) > .05) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-dt * 5)); camera.updateProjectionMatrix(); }
+  const blur = keys.KeyC && g.mode === 'ride' ? 'brightness(.08)' : diz > .5 ? `blur(${((diz - .5) * 4).toFixed(1)}px)` : ''; if ($('gl').style.filter !== blur) $('gl').style.filter = blur;
+  const c = g.mode === 'ride' ? me.root.getWorldPosition(head).setY(0) : me.pos; sun.target.position.set(Math.round(c.x / 2) * 2, 0, Math.round(c.z / 2) * 2); sun.position.copy(sun.target.position).addScaledVector(sunDir, 85);
+}
+
+// ---------- minimap ----------
+const mc = $('map').getContext('2d'), base = document.createElement('canvas'), MX = x => (x - BOUNDS.x0) / (BOUNDS.x1 - BOUNDS.x0) * 300, MZ = z => (z - BOUNDS.z0) / (BOUNDS.z1 - BOUNDS.z0) * 510;
+base.width = 300; base.height = 510; { const c = base.getContext('2d'); c.fillStyle = '#d8bf9f'; c.fillRect(0, 0, 300, 510); c.fillStyle = '#7b6a58'; for (const b of boxes) c.fillRect(MX(b.x0), MZ(b.z0), Math.max(2, MX(b.x1) - MX(b.x0)), Math.max(2, MZ(b.z1) - MZ(b.z0))); for (const o of circles) { c.fillStyle = o.r > 4 && o.h < 1 && o.x !== -106 ? '#4aa9c8' : o.r > 4 ? '#7b6a58' : '#5f9a45'; c.beginPath(); c.ellipse(MX(o.x), MZ(o.z), Math.max(2, o.r * 2), Math.max(2, o.rz * 2), 0, 0, 7); c.fill(); } }
+function drawMap() {
+  mc.drawImage(base, 0, 0); mc.textAlign = 'center'; mc.font = '800 20px system-ui';
+  const dot = (x, z, col, r, t) => { mc.fillStyle = col; mc.beginPath(); mc.arc(MX(x), MZ(z), r, 0, 7); mc.fill(); if (t) { mc.fillStyle = '#fff'; mc.fillText(t, MX(x), MZ(z) + 7); } };
+  const to = goal();
+  ALL.forEach(r => dot(r.door.x, r.door.z, g.done.has(r.id) ? '#2f9e4a' : '#e2374f', 6));
+  for (const p of pals.values()) { p.root.getWorldPosition(head); dot(head.x, head.z, '#b01fd0', 10); }
+  if (to) { mc.strokeStyle = '#e2374f'; mc.lineWidth = 4; mc.beginPath(); mc.arc(MX(to.x), MZ(to.z), 15 + Math.sin(time * 5) * 4, 0, 7); mc.stroke(); }
+  me.root.getWorldPosition(head); mc.save(); mc.translate(MX(head.x), MZ(head.z)); mc.rotate(-g.yaw); mc.fillStyle = '#1556c0'; mc.beginPath(); mc.moveTo(0, -13); mc.lineTo(9, 10); mc.lineTo(-9, 10); mc.fill(); mc.restore();
+}
+
+// ---------- loop ----------
+let time = 0, chatT = 8, slow = 0, frame = 0;
+function step(dt) {
+  time += dt;
+  for (let i = timers.length - 1; i >= 0; i--) if ((timers[i].s -= dt) <= 0) timers.splice(i, 1)[0].f();
+  stepRides(dt); stepLine(dt); g.slot = queue.indexOf(me);
+  if (g.mode === 'walk') { moveMe(dt); stepWater(dt); } else if (g.mode === 'air') stepAir(dt);
+  stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
+  if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
+  if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
+  stepFriends(dt); crowd.forEach(p => stroll(p, dt)); separate(); stepDrops(dt);
+  bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
+  if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
+  animate(dt);
+  for (const p of everyone) if (p === me || p.root.parent !== scene || p.pos.distanceToSquared(camera.position) < 3600) p.update(dt, time);
+  if ((frame & 7) === 0) for (const p of everyone) p.detail(p === me || (p.root.parent === scene ? p.pos.distanceToSquared(camera.position) < 90 : true));
+  for (const r of rides) { const near = r === g.ride || r.door.distanceToSquared(camera.position) < 4900; for (const p of r.riders) if (p) { p.root.visible = near; if (near) p.update(dt, time); } }
+  stepPals(dt);
+  if (g.mode !== 'ride') audio.setMusic(.32 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(.06);
+}
+const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
+// Draw everything once while the ticket is printing, so nothing new has to load in the middle of play.
+{ const back = []; scene.traverse(o => { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; } }
+
+// ---------- who you are: name and body, chosen on the ticket ----------
+const saved = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch { /* private window */ } };
+const setName = v => { const n = v.trim().slice(0, 14); NAMES.player = n || 'You'; $('who').textContent = NAMES.player; saved('name', n); };
+let hero = 0;
+const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); saved('hero', i); };
+{ // a small portrait of everyone you can be, drawn with the game's own renderer
+  const set = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 3 / 4, .1, 10), key = new THREE.DirectionalLight('#fff', 4.5), size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), mine = HEROES[+saved('hero')] ? +saved('hero') : 0;
+  set.environment = scene.environment; set.environmentIntensity = 1.8; set.background = new THREE.Color('#9fd0ea'); key.position.set(.6, .6, 3); set.add(key); renderer.setPixelRatio(1); renderer.setSize(120, 160, false);
+  HEROES.forEach((look, i) => {
+    const p = new Person(look); p.detail(true); for (let k = 0; k < 6; k++) p.update(.2, 0); set.add(p.root); const y = p.model.joints[2].y; cam.position.set(.35, y, 2); cam.lookAt(0, y - .06, 0); renderer.render(set, cam); set.remove(p.root);
+    const label = document.createElement('label'), radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'hero', checked: i === mine }), pic = Object.assign(document.createElement('canvas'), { width: 120, height: 160 });
+    pic.getContext('2d').drawImage(renderer.domElement, 0, 0); radio.setAttribute('aria-label', look.label); radio.onchange = () => setHero(i); label.append(radio, pic); $('heroes').append(label);
+  });
+  renderer.setPixelRatio(pr); renderer.setSize(size.x, size.y, false); setHero(HEROES[mine] ? mine : 0);
+}
+{ // making or joining a shared game
+  const show = (kind, text, code) => {
+    $('mpstatus').textContent = text; const on = kind === 'host' || kind === 'on'; $('mpstart').hidden = on || kind === 'wait'; $('mpshare').hidden = kind !== 'host'; $('mpleave').hidden = kind === 'off'; $('mpcode').textContent = kind === 'host' ? code : '';
+    if (kind === 'on') toast('Connected'); if (kind === 'off') net = null;
+  };
+  const go = code => { net?.close(); net = connect({ code, heroes: HEROES.length, onMessage: onNet, onStatus: show }); };
+  const join = () => { const c = cleanCode($('code').value); $('code').value = c; if (c.length !== 5) { $('mpstatus').textContent = 'The code has 5 letters.'; return; } me.pos.x += time === 0 ? 1.3 : 0; go(c); };
+  $('mpmake').onclick = () => go(); $('mpjoin').onclick = join; $('code').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); join(); } };
+  $('mpleave').onclick = () => { net?.close(); onNet({ t: 'end' }); show('off', 'You are playing alone.'); };
+  $('mpshare').onclick = async () => { const url = `${location.origin}${location.pathname}?join=${$('mpcode').textContent}`; try { if (TOUCH && navigator.share) await navigator.share({ title: 'Blue World', url }); else { await navigator.clipboard.writeText(url); $('mpstatus').textContent = 'Link copied. Send it to a friend.'; } } catch (e) { if (e.name !== 'AbortError') $('mpstatus').textContent = url; } };
+  const c = cleanCode(new URLSearchParams(location.search).get('join') || ''); if (c.length === 5) { $('code').value = c; $('mpstatus').textContent = 'Type your name, then press Join.'; }
+}
+$('name').value = saved('name') || ''; setName($('name').value); $('name').oninput = e => setName(e.target.value); $('name').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('play').click(); } };
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const real = (now - last) / 1000, dt = Math.max(0, Math.min(.05, real)); last = now; // a frame can be stamped earlier than the last one
+  frame++;
+  if (g.on) {
+    step(dt); show(); moveCamera(dt);
+    slow = real > .021 && real < .2 ? slow + 1 : Math.max(0, slow - .5); // weak laptop: drop resolution before frames
+    if (slow > 40 && ratio > .6) { ratio = Math.max(.6, ratio - .2); slow = 0; resize(); }
+  } else if (time === 0) { // menu: a slow flight over the park
+    const t = now / 1000, a = t * .05 + .5, R = 46 + Math.sin(t * .07) * 12;
+    camera.position.set(6 + Math.sin(a) * R, 15 + Math.sin(t * .09) * 6, -36 + Math.cos(a) * R * 1.25); camera.lookAt(4, 5, -46);
+    sun.target.position.set(0, 0, -40); sun.position.copy(sun.target.position).addScaledVector(sunDir, 85);
+    animate(dt); for (const r of rides) { r.update(dt, false); for (const p of r.riders) if (p) p.update(dt, t); } crowd.forEach(p => stroll(p, dt)); everyone.forEach(p => p.update(dt, t));
+  }
+  if (frame & 1) renderer.shadowMap.needsUpdate = true; // shadows every second frame: half the work, no visible change
+  renderer.render(scene, camera);
+}
+renderer.compile(scene, camera);
+requestAnimationFrame(loop);
+
+// ---------- input ----------
+let locked = false;
+const start = () => {
+  audio.startAudio(); $('menu').classList.add('off'); $('topbtns').classList.add('on'); for (const id of ['left', 'right', 'map', 'keys']) $(id).hidden = false;
+  if (time === 0) { later(() => say('intro'), .5); toast('The ticket counter is on your left'); }
+  g.on = true; hud(); document.activeElement?.blur(); if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); // without lock, dragging works
+};
+const tear = () => { if (time > 0) return start(); $('ticket').classList.add('torn'); audio.startAudio(); audio.sfx('tear'); setTimeout(() => { start(); $('ticket').classList.remove('torn'); }, 620); };
+const pause = () => { if (!g.on) return; g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('stubsmall').textContent = 'game is paused'; $('menu').classList.remove('off'); };
+$('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Tear'; $('stubsmall').textContent = 'to enter the park';
+$('best').textContent = best ? 'Best score: ' + best : 'First visit';
+const NOTICES = ['One blue slipper, left foot only, found near the lake.', 'Hold your cap on the coaster. Yesterday’s cap is still in a tree.', 'Please use the dustbin when you feel sick. It is hungry.', 'The lemon water contains lemon. We checked twice.', 'If you jump off a ride, the park will not catch you.', 'The bear has danced since morning. Please clap.'];
+let nt = 0; const notice = () => { $('notice').textContent = NOTICES[nt++ % NOTICES.length]; }; notice(); setInterval(() => { if (!g.on) notice(); }, 6000);
+document.addEventListener('pointerlockchange', () => { const was = locked; locked = !!document.pointerLockElement; if (was && !locked && !g.freePointer) pause(); });
+addEventListener('blur', pause);
+const turnView = (x, y) => { if (g.mode === 'ride') { g.look.x = clamp(g.look.x + x, -2, 2); g.look.y = clamp(g.look.y + y, -1.1, 1.1); } else { g.yaw += x; g.pitch = clamp(g.pitch + y, -1.1, .6); } };
+addEventListener('mousemove', e => {
+  if (TOUCH || !g.on || !(locked || e.buttons)) return;
+  turnView(-e.movementX * .0023, -e.movementY * .0023);
+});
+addEventListener('keydown', e => { if (!g.on) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return pause(); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
+$('again').onclick = revive;
+// ---------- key hints, which are also the buttons on a phone ----------
+const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.ride.dark ? [] : [['KeyV', 'V', 'Outside view']]), ['KeyC', 'C', 'Close eyes', 1], ['KeyJ', 'J', 'Jump off']]
+  : g.mode === 'queue' ? (g.slot > 0 ? [['KeyF', 'F', 'Push ahead']] : [])
+  : g.mode !== 'walk' ? [] : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyX', 'X', 'Hold to dive', 1]] : []), ['KeyF', 'F', 'Splash'], ['KeyG', 'G', g.carry ? 'Throw' : 'Lift someone'], ['KeyP', 'P', 'Pull pants'], ['KeyN', 'N', 'Dance', 1]]
+  : [...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['KeyN', 'N', 'Dance', 1]];
+let chipNow = '';
+function setKeys() {
+  const list = [...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...chips()], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
+  $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; }; return b; }));
+  for (const c of ['Space', 'KeyC', 'KeyX', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyP', 'KeyR', 'KeyV', 'KeyJ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
+}
+if (TOUCH) { // left thumb moves, right thumb looks
+  const el = $('gl'); let L = null, R = null;
+  el.addEventListener('pointerdown', e => { if (!g.on) return; if (e.clientX < innerWidth * .45 && !L) { L = { id: e.pointerId, x: e.clientX, y: e.clientY }; $('stick').style.cssText = `left:${L.x}px;top:${L.y}px;display:block`; } else if (!R) R = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.setPointerCapture?.(e.pointerId); });
+  el.addEventListener('pointermove', e => {
+    if (L?.id === e.pointerId) { const x = e.clientX - L.x, y = e.clientY - L.y, d = Math.hypot(x, y), k = Math.min(1, d / 48) / (d || 1); stick.x = x * k; stick.y = y * k; stick.on = d > 8; $('knob').style.transform = `translate(${stick.x * 34}px,${stick.y * 34}px)`; keys.KeyW = stick.y < -.35; keys.KeyS = stick.y > .35; keys.KeyA = stick.x < -.35; keys.KeyD = stick.x > .35; }
+    if (R?.id === e.pointerId) { turnView(-(e.clientX - R.x) * .0062, -(e.clientY - R.y) * .0062); R.x = e.clientX; R.y = e.clientY; }
+  });
+  const up = e => { if (L?.id === e.pointerId) { L = null; Object.assign(stick, { x: 0, y: 0, on: false }); keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false; $('stick').style.display = 'none'; $('knob').style.transform = ''; } if (R?.id === e.pointerId) R = null; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  $('pausebtn').onclick = () => pause(); $('mutebtn').onclick = () => press('KeyM');
+}
+addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, pals, get net() { return net; } };

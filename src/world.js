@@ -1,0 +1,259 @@
+import * as THREE from 'three';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+import { box, circle } from './collide.js';
+
+// ---------- materials ----------
+const paint = (draw, w = 512, h = w) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, ...o });
+const mats = { plain: std({}), metal: std({ roughness: .38, metalness: .15 }), glass: std({ roughness: .06, metalness: .85 }) };
+mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+const size = { glow: 1, plain: 1, metal: 1, glass: 1 }; // metres covered by one texture tile
+const loader = new THREE.TextureLoader();
+for (const [k, file, s, gain, rough] of [['pave', 'brick_pavement_02', 2.6, 2.5, .9], ['path', 'pavement_02', 3, 1.7, .9], ['road', 'asphalt_02', 5, 1.2, .95], ['grass', 'leafy_grass', 4, 1.5, 1], ['wall', 'painted_plaster_wall', 3, 1.75, .85], ['stone', 'castle_brick_02_white', 3, 1.6, .9], ['rock', 'castle_brick_07', 5, 1.4, .95], ['roof', 'clay_roof_tiles_02', 2.4, 1.6, .8], ['wood', 'wood_planks', 2, 1.6, .7]]) {
+  const t = n => { const x = loader.load(`./assets/tex/${file}_${n}.webp`); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; return x; };
+  const map = t('diff'); map.colorSpace = THREE.SRGBColorSpace;
+  mats[k] = std({ map, normalMap: t('nor'), roughness: rough }); mats[k].color.setScalar(gain); size[k] = s;
+}
+const leaves = (g, w, solid) => {
+  if (solid) { g.fillStyle = '#23421b'; g.fillRect(0, 0, w, w); }
+  for (let i = 0; i < (solid ? 900 : 260); i++) {
+    const a = rnd() * 6.283, d = Math.sqrt(rnd()) * w * .46, x = solid ? rnd() * w : w / 2 + Math.cos(a) * d, y = solid ? rnd() * w : w / 2 + Math.sin(a) * d;
+    g.save(); g.translate(x, y); g.rotate(rnd() * 6.283); g.fillStyle = `hsl(${88 + rnd() * 26} ${38 + rnd() * 18}% ${20 + rnd() * 24}%)`; g.beginPath(); g.ellipse(0, 0, w * .034, w * .015, 0, 0, 7); g.fill(); g.restore();
+  }
+};
+mats.leaf = std({ map: paint((g, w) => leaves(g, w)), alphaTest: .4, side: THREE.DoubleSide, roughness: .8 }); mats.leaf.color.setScalar(1.5);
+mats.hedge = std({ map: paint((g, w) => leaves(g, w, 1)), roughness: .95 }); mats.hedge.color.setScalar(1.4); size.hedge = 1.4;
+mats.flats = std({ map: paint((g, w) => { g.fillStyle = '#e6ded0'; g.fillRect(0, 0, w, w); for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) { const X = x * w / 3 + 34, Y = y * w / 3 + 36; g.fillStyle = '#b9ae9c'; g.fillRect(X - 6, Y - 10, 116, 112); g.fillStyle = rnd() > .3 ? '#2c3a45' : '#50606a'; g.fillRect(X, Y, 104, 90); g.fillStyle = '#d7cdbb'; g.fillRect(X + 49, Y, 5, 90); g.fillStyle = '#8f8574'; g.fillRect(X - 10, Y + 94, 124, 9); } }) }); size.flats = 9;
+mats.hotel = std({ map: paint((g, w) => { g.fillStyle = '#f6f7f8'; g.fillRect(0, 0, w, w); for (let y = 0; y < 4; y++) { g.fillStyle = '#2b7fa6'; g.fillRect(0, y * w / 4 + 34, w, 62); g.fillStyle = '#f6f7f8'; for (let x = 0; x < 8; x++) g.fillRect(x * w / 8, y * w / 4 + 34, 5, 62); g.fillStyle = '#7fc0d8'; g.fillRect(0, y * w / 4 + 34, w, 8); } }), roughness: .4 }); size.hotel = 13;
+
+const unit = new THREE.BoxGeometry(1, 1, 1);
+// Collects coloured shapes and turns them into one mesh per material.
+export class Batch {
+  constructor(m = 'plain') { this.m = m; this.parts = {}; }
+  use(m) { this.m = m; return this; }
+  add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone(), c = new THREE.Color(color), n = g.attributes.position.count, s = size[this.m];
+    g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z));
+    const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    if (s) { // texture laid on in metres, from whichever side each triangle faces
+      const p = g.attributes.position.array, uv = new Float32Array(n * 2);
+      for (let t = 0; t < n; t += 3) {
+        const [ax, ay, az, bx, by, bz, cx, cy, cz] = p.subarray(t * 3, t * 3 + 9), ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+        const nx = Math.abs(uy * vz - uz * vy), ny = Math.abs(uz * vx - ux * vz), nz = Math.abs(ux * vy - uy * vx);
+        for (let k = t; k < t + 3; k++) { const X = p[k * 3], Y = p[k * 3 + 1], Z = p[k * 3 + 2]; uv[k * 2] = (nx > ny && nx > nz ? Z : X) / s; uv[k * 2 + 1] = (ny >= nx && ny > nz ? Z : Y) / s; }
+      }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+    (this.parts[this.m] ??= []).push(g); return this;
+  }
+  box(color, w, h, d, x, y, z, rx, ry, rz) { return this.add(unit.clone().scale(w, h, d), color, x, y, z, rx, ry, rz); }
+  cyl(color, a, b, h, x, y, z, seg = 14, rx, ry, rz) { return this.add(new THREE.CylinderGeometry(a, b, h, seg), color, x, y, z, rx, ry, rz); }
+  beam(color, a, b, r) { // round bar from a to b
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A);
+    const g = new THREE.CylinderGeometry(r, r, d.length(), 8).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()));
+    return this.add(g, color, (A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2);
+  }
+  mesh(cast = true) {
+    const all = new THREE.Group();
+    for (const [k, list] of Object.entries(this.parts)) { const m = new THREE.Mesh(mergeGeometries(list), mats[k]); list.forEach(p => p.dispose()); m.castShadow = cast; m.receiveShadow = true; all.add(m); }
+    return all.children.length === 1 ? all.children[0] : all;
+  }
+}
+
+const board = (t, w, h, x, y, z, ry, glow = .2, alpha) => {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: .5, emissive: '#fff', emissiveMap: t, emissiveIntensity: glow, transparent: !!alpha, alphaTest: alpha ? .3 : 0 }));
+  m.position.set(x, y, z); m.rotation.y = ry; return m;
+};
+const FONT = '"Arial Rounded MT Bold", "Nunito", system-ui, sans-serif';
+export function sign(lines, w, h, bg, fg, x, y, z, ry = 0) {
+  const k = Math.min(160, 1024 / w);
+  return board(paint((g, W, H) => {
+    g.fillStyle = bg; g.fillRect(0, 0, W, H); g.strokeStyle = fg; g.lineWidth = H * .035; g.strokeRect(g.lineWidth * 1.5, g.lineWidth * 1.5, W - 3 * g.lineWidth, H - 3 * g.lineWidth);
+    g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((t, i) => { let s = H / lines.length * .6; g.font = `800 ${s}px ${FONT}`; s *= Math.min(1, W * .86 / g.measureText(t).width); g.font = `800 ${s}px ${FONT}`; g.fillText(t, W / 2, H * (i + .54) / lines.length); });
+  }, w * k, h * k), w, h, x, y, z, ry);
+}
+
+// Our own logo: a Kanpuri frog in aviators and a red gamcha. Not the real park's mascot.
+export function drawLogo(g, W, H) {
+  const u = W / 100, cx = W / 2, cy = H * .36, ball = (x, y, rx, ry, c) => { g.fillStyle = c; g.beginPath(); g.ellipse(cx + x * u, cy + y * u, rx * u, ry * u, 0, 0, 7); g.fill(); };
+  g.clearRect(0, 0, W, H);
+  ball(0, 1, 21, 19, '#0b3d91'); ball(0, 1, 19.4, 17.4, '#39b6ef');
+  ball(-8, -11, 6, 6, '#3f9b35'); ball(8, -11, 6, 6, '#3f9b35'); ball(0, 0, 16, 11.5, '#4db33f'); ball(0, 4.5, 13.5, 6.5, '#c9ec9b');
+  g.strokeStyle = '#1d4d18'; g.lineWidth = u; g.beginPath(); g.ellipse(cx, cy + 1.6 * u, 11 * u, 6 * u, 0, .25, Math.PI - .25); g.stroke();
+  for (const s of [-1, 1]) { g.fillStyle = '#14181f'; g.beginPath(); g.roundRect(cx + (s > 0 ? 1.3 : -13.3) * u, cy - 13 * u, 12 * u, 8.6 * u, [2 * u, 2 * u, 5 * u, 5 * u]); g.fill(); ball(s * 7.3 - 2.6, -10.8, 2, 1, '#6f8296'); }
+  g.fillStyle = '#14181f'; g.fillRect(cx - 2 * u, cy - 12 * u, 4 * u, 1.3 * u);
+  g.fillStyle = '#d3222f'; g.beginPath(); g.moveTo(cx - 14 * u, cy + 8 * u); g.quadraticCurveTo(cx, cy + 16 * u, cx + 14 * u, cy + 8 * u); g.lineTo(cx + 11 * u, cy + 14 * u); g.quadraticCurveTo(cx, cy + 20 * u, cx - 11 * u, cy + 14 * u); g.fill();
+  g.font = `900 ${15.5 * u}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const y = cy + 23 * u; g.strokeStyle = '#0b3d91'; g.lineWidth = 5.4 * u; g.strokeText('BLUE WORLD', cx, y, 92 * u); g.strokeStyle = '#39b6ef'; g.lineWidth = 2.4 * u; g.strokeText('BLUE WORLD', cx, y, 92 * u); g.fillStyle = '#fff'; g.fillText('BLUE WORLD', cx, y, 92 * u);
+}
+
+export const BINS = [[-9, 30], [9, 4], [-16, -19], [-16, -46], [-23, -101.5], [-8, -101.5], [34, -14], [44, -60], [-27, 31.6], [-64, 17], [-92, -4], [72, -100], [112, -112]];
+export const BENCHES = [[-9, 20, Math.PI / 2], [9, 20, -Math.PI / 2], [-9, 9, Math.PI / 2], [-15.6, -23, Math.PI / 2], [-15.6, -50, Math.PI / 2], [42, -38, Math.PI / 2], [-28, -102.6, 0], [-66, 32, Math.PI], [-84, -6, 0], [90, -101.5, 0], [120, -112, 0]];
+// Pools are real hollows: rz = depth of the oval, d = how deep the middle is.
+export const POOLS = [{ id: 'raindance', x: 80, z: -84, r: 8, rz: 8, d: .2 }, { id: 'rainy', x: 101, z: -64, r: 7, rz: 7, d: .5 }, { id: 'splash', x: 101, z: -86, r: 8, rz: 8, d: 1 }, { id: 'waterfall', x: 138, z: -196, r: 8, rz: 8, d: 1.3 }, { id: 'wavepool', x: 131, z: -80, r: 17, rz: 14, d: 1.4 }];
+export function floorAt(x, z) { for (const p of POOLS) { const k = Math.hypot((x - p.x) / p.r, (z - p.z) / p.rz); if (k < 1) return -p.d * Math.min(1, (1 - k) / .45); } return 0; }
+export const LAKES = [[8, -39, 17, 19], [20, -84, 25, 16], [0, 14, 4.8, 4.8]];
+export const STALL = { x: 14.5, z: 1 };
+export const BOUNDS = { x0: -142, x1: 154, z0: -242, z1: 74 };
+
+export function buildWorld(scene) {
+  const b = new Batch(), ground = new Batch('pave'), moving = [];
+  const flat = (m, x0, z0, x1, z1, y, col = '#fff') => ground.use(m).add(new THREE.PlaneGeometry(x1 - x0, z1 - z0), col, (x0 + x1) / 2, y, (z0 + z1) / 2, -Math.PI / 2);
+  const holed = (m, x0, z0, x1, z1, y, col) => { const s = new THREE.Shape([[x0, -z0], [x1, -z0], [x1, -z1], [x0, -z1]].map(p => new THREE.Vector2(...p))); for (const p of POOLS) s.holes.push(new THREE.Path().absellipse(p.x, -p.z, p.r, p.rz, 0, Math.PI * 2)); ground.use(m).add(new THREE.ShapeGeometry(s, 40).rotateX(-Math.PI / 2), col, 0, y, 0); };
+  holed('grass', -420, -420, 420, 420, -.3, '#cdbd8c');
+  for (const p of POOLS) { const g = new THREE.RingGeometry(0, 1, 40, 8).rotateX(-Math.PI / 2), a = g.attributes.position; for (let i = 0; i < a.count; i++) { const k = Math.hypot(a.getX(i), a.getZ(i)); a.setXYZ(i, p.x + a.getX(i) * p.r, k > .999 ? .02 : -p.d * Math.min(1, (1 - k) / .45) - .02, p.z + a.getZ(i) * p.rz); } g.computeVertexNormals(); ground.use('path').add(g, '#a8dcea'); } flat('pave', -140, -240, 64, 72, 0, '#fff'); holed('pave', 64, -240, 152, -50, 0, '#ffbf8a'); flat('path', 44, -110, 150, -103, .035, '#fff1dc'); flat('path', -130, 14.5, -9, 18.6, .025, '#fff1dc'); flat('path', -80, -103, -74, 14.5, .025, '#fff1dc'); flat('path', -92, -222, -86, -72, .025, '#fff1dc'); flat('path', -92, -178, 44, -172, .03, '#fff1dc'); flat('path', 39, -178, 43, -110, .03, '#fff1dc'); flat('path', 66, -176, 150, -170, .03, '#fff1dc'); flat('path', -8, -22, 8, 72, .03, '#fff1dc'); flat('path', 28, -110, 44, -14, .03, '#fff1dc'); flat('path', -90, -110, 44, -103, .035, '#fff1dc'); flat('path', -17, -103, -11, -14, .03, '#fff1dc');
+  flat('road', -200, 72, 200, 88, -.05); for (let x = -140; x < 140; x += 8) ground.use('plain').box('#e8e4d8', 3, .02, .18, x, -.03, 80);
+
+  // ---------- plants ----------
+  const card = new THREE.PlaneGeometry(1, 1), P = new THREE.Vector3();
+  const tree = (x, z, s = 1, y0 = 0) => {
+    if (!y0) circle(x, z, .32 * s, 2.4 * s);
+    b.use('wood').cyl('#8d7a66', .13 * s, .24 * s, 2.8 * s, x, y0 + 1.4 * s, z, 9);
+    for (const k of [0, 1, 2]) b.beam('#8d7a66', [x, y0 + 2.2 * s, z], [x + Math.cos(k * 2.1) * s, y0 + 3.6 * s, z + Math.sin(k * 2.1) * s], .07 * s);
+    b.use('leaf');
+    for (let i = 0; i < 34; i++) { // leaf cards around a crown, lit as one round mass
+      const a = rnd() * 6.283, e = Math.acos(1 - rnd() * 1.75), r = (.75 + rnd() * .35) * s;
+      P.set(Math.sin(e) * Math.cos(a) * 1.75 * r, Math.cos(e) * 1.35 * r, Math.sin(e) * Math.sin(a) * 1.75 * r);
+      const g = card.clone().scale(2.1 * s, 2.1 * s, 1).rotateX(rnd() * 3).rotateY(rnd() * 6), q = P.clone().normalize(); q.y += .35; q.normalize();
+      for (let k = 0; k < 4; k++) g.attributes.normal.setXYZ(k, q.x, q.y, q.z);
+      b.add(g, ['#ffffff', '#e6f2c8', '#cfe3b4'][i % 3], x + P.x, y0 + 4 * s + P.y, z + P.z);
+    }
+  };
+  const palm = (x, z) => {
+    b.use('wood').cyl('#a08a70', .13, .22, 6, x, 3, z, 9); circle(x, z, .3, 6); b.use('hedge');
+    for (let i = 0; i < 11; i++) { const a = i / 11 * 6.283; for (let k = 0; k < 4; k++) b.box('#d8efb0', .8, .04, .36 - k * .07, x + Math.cos(a) * (.4 + k * .72), 6.15 - k * k * .16, z + Math.sin(a) * (.4 + k * .72), 0, -a, -.1 - k * .25); }
+  };
+  const hedge = (x0, z0, x1, z1, h = .8) => { box(x0, z0, x1, z1, h); b.use('hedge').box('#fff', x1 - x0, h, z1 - z0, (x0 + x1) / 2, h / 2, (z0 + z1) / 2); };
+  const lawn = (x0, z0, x1, z1, trees = 6.5) => {
+    flat('grass', x0, z0, x1, z1, .07, '#e4ffb8'); const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0; b.use('path');
+    for (const s of [0, 1]) { b.box('#f4ead8', w + .3, .22, .3, cx, .02, s ? z1 : z0); b.box('#f4ead8', .3, .22, d - .3, s ? x1 : x0, .02, cz); }
+    for (let x = x0 + 2.5; x < x1 - 1.5; x += trees) for (let z = z0 + 2.5; z < z1 - 1.5; z += trees) (rnd() > .25 ? tree : palm)(x + rnd() * 1.6, z + rnd() * 1.6, .8 + rnd() * .5);
+    b.use('leaf'); for (let i = 0; i < w * d / 7; i++) { const x = x0 + .7 + rnd() * (w - 1.4), z = rnd() > .5 ? z0 + .7 : z1 - .7; b.add(card.clone().scale(.6, .5, 1).rotateY(rnd() * 6), ['#fff', '#e9ffd0'][i % 2], x, .28, z); if (i % 2) b.use('plain').add(new THREE.IcosahedronGeometry(.07, 0), ['#e23a58', '#f6c23a', '#fff', '#c060d8'][i % 4 + (i >> 2) % 1], x, .52, z).use('leaf'); }
+  };
+  for (const r of [[-128, 33.4, -12, 37.2], [12, 28, 28, 37], [-139, -76, -134, 36], [-118, -60, -94, -44], [-60, 52, -22, 69], [22, 52, 60, 69], [-76, -74, -58, -50], [48, -100, 62, -66]]) lawn(...r);
+  hedge(-9.6, -11, -9, 1); hedge(9, -11, 9.6, -2); hedge(-128, 37.6, -12, 38.6, 1.1); hedge(12, 37.6, 56, 38.6, 1.1);
+
+  // ---------- park wall and railings ----------
+  const wall = (x0, z0, x1, z1) => { box(x0, z0, x1, z1, 3.2); const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; b.use('wall').box('#8fc4e8', w, 3, d, cx, 1.5, cz).box('#fff6e4', w + .16, .22, d + .16, cx, 3.1, cz).use('stone').box('#d8c8b0', w + .1, .7, d + .1, cx, .35, cz); };
+  wall(-140.4, -240.4, 152.4, -239.6); wall(-140.4, -240, -139.6, 40); wall(63.6, -240, 64.4, -111); wall(63.6, -102, 64.4, 40); wall(64, -50.4, 152.4, -49.6); wall(151.6, -240, 152.4, -50);
+  b.use('metal'); for (const z of [-111, -102]) { box(63, z - .6, 65, z + .6, 6); b.box('#1c5fc0', 1.4, 6, 1.2, 64, 3, z).add(new THREE.SphereGeometry(.7, 14, 10), '#f2c230', 64, 6.5, z); } b.box('#1c5fc0', 1, 1.6, 9, 64, 5.6, -106.5); scene.add(sign(['FAIRY LAND WATER WORLD'], 7.6, 1.2, '#1a9fc4', '#fff', 63.4, 5.6, -106.5, -Math.PI / 2), sign(['EXIT TO PARK'], 7.6, 1.2, '#1a9fc4', '#fff', 64.6, 5.6, -106.5, Math.PI / 2));
+  for (const [x0, x1] of [[-140, -7], [7, 64]]) { // front: blue iron railing on a stone base
+    box(x0, 39.7, x1, 40.3, 2.6); const w = x1 - x0; b.use('stone').box('#d9cbb8', w, .7, .55, x0 + w / 2, .35, 40);
+    b.use('metal'); for (let x = x0 + .3; x < x1; x += .42) b.box('#1f6fd0', .05, 1.9, .05, x, 1.6, 40); for (const y of [.95, 2.4]) b.box('#1f6fd0', w, .07, .07, x0 + w / 2, y, 40);
+    for (let x = x0 + 4; x < x1; x += 8) b.use('stone').box('#efe0c8', .7, 2.8, .7, x, 1.4, 40).use('metal').add(new THREE.SphereGeometry(.3, 14, 10), '#f2c230', x, 3.05, 40);
+  }
+  const rail = (x0, z0, x1, z1, col = '#c9d1da') => {
+    box(Math.min(x0, x1) - .12, Math.min(z0, z1) - .12, Math.max(x0, x1) + .12, Math.max(z0, z1) + .12, 1.1); b.use('metal');
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 2));
+    for (let i = 0; i <= n; i++) b.cyl('#4a5666', .045, .045, 1.1, x0 + (x1 - x0) * i / n, .55, z0 + (z1 - z0) * i / n, 7);
+    for (const y of [.45, 1.05]) b.beam(col, [x0, y, z0], [x1, y, z1], .04);
+  };
+  rail(-80, 71, 64, 71); rail(-80, 40.4, -80, 71); rail(64, 40.4, 64, 71);
+
+  // ---------- gate ----------
+  for (const s of [-1, 1]) {
+    box(s * 6 - 1.3, 38.4, s * 6 + 1.3, 41.6, 9);
+    b.use('stone').box('#e9d9c4', 2.6, 8.4, 3.2, s * 6, 4.2, 40).use('path').box('#fff', 3, .4, 3.6, s * 6, 8.5, 40).box('#fff', 2.9, .8, 3.5, s * 6, .4, 40);
+    for (const dx of [-1, 1]) for (const dz of [-1.25, 1.25]) b.use('stone').cyl('#f0e2cc', .42, .42, 3, s * 6 + dx, 10, 40 + dz, 14).use('metal').cyl('#1c5fc0', .02, .62, 1.8, s * 6 + dx, 12.4, 40 + dz, 14);
+    b.use('metal').cyl('#1c5fc0', .03, 1.5, 4, s * 6, 11.4, 40, 18).add(new THREE.SphereGeometry(.2, 10, 8), '#f2c230', s * 6, 13.5, 40).use('glass').box('#23506e', 1, 2.2, .1, s * 6, 5.4, 41.62);
+  }
+  b.use('stone').box('#e9d9c4', 9.4, 1.1, 1.4, 0, 6.7, 40).use('path').box('#fff', 9.8, .25, 1.7, 0, 7.35, 40);
+  const logo = paint(drawLogo, 1024, 768);
+  scene.add(board(logo, 8, 6, 0, 9.6, 40.5, 0, .3, 1), board(logo, 8, 6, 0, 9.6, 39.5, Math.PI, .3, 1), sign(['WELCOME · AAIYE HUZOOR'], 8.6, .8, '#0b3d91', '#fff', 0, 6.7, 40.72), sign(['PHIR AANA BHAIYA'], 8.6, .8, '#0b3d91', '#fff', 0, 6.7, 39.28, Math.PI));
+
+  // ticket booth and its line
+  box(-17, 41, -11, 45, 4);
+  b.use('wall').box('#fbe3a8', 6, 3.4, 4, -14, 1.7, 43).use('stone').box('#d9cbb8', 6.1, .8, 4.1, -14, .4, 43).use('metal').box('#1c5fc0', 6.8, .22, 5.2, -14, 3.5, 43.3).use('plain').box('#1d2731', 1.9, 1.15, .1, -14, 1.7, 45).use('wood').box('#fff', 2.3, .1, .5, -14, 1.08, 45.2);
+  scene.add(sign(['TICKET COUNTER', '₹600'], 3.4, 1.1, '#c4161c', '#fff', -14, 2.86, 45.07));
+  rail(-15, 46, -15, 54.5); rail(-13, 47.8, -13, 54.5);
+
+  // ---------- water ----------
+  const ripple = paint((g, w) => { const im = g.createImageData(w, w), H = (x, y) => Math.sin(x * .0491 + Math.sin(y * .0245) * 2) + Math.sin(y * .0736 + Math.sin(x * .0491) * 1.6) + .6 * Math.sin((x + y) * .1227); for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; im.data[i] = 128 + (H(x - 1, y) - H(x + 1, y)) * 110; im.data[i + 1] = 128 + (H(x, y - 1) - H(x, y + 1)) * 110; im.data[i + 2] = 255; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); }, 256);
+  ripple.colorSpace = THREE.NoColorSpace;
+  const water = new THREE.MeshStandardMaterial({ color: '#1f7f95', roughness: .07, metalness: .25, normalMap: ripple, normalScale: new THREE.Vector2(.45, .45) });
+  moving.push(dt => { ripple.offset.x += dt * .02; ripple.offset.y += dt * .013; });
+  const lake = (x, z, rx, rz, y, kerb, m = 'path') => {
+    const g = new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2).scale(rx, 1, rz), p = g.attributes.position; for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) / 5, p.getZ(i) / 5);
+    const w = new THREE.Mesh(g, water); w.position.set(x, y, z); w.receiveShadow = true; scene.add(w);
+    if (kerb) { circle(x, z, rx + .35, .7, rz + .35); b.use(m).add(new THREE.TorusGeometry(1, .5 / rx, 8, 72).rotateX(Math.PI / 2).scale(rx + .1, rx * 1.1, rz + .1), kerb, x, .12, z); }
+  };
+  lake(8, -39, 17, 19, .13, '#f2a7bd', 'wall'); lake(20, -84, 25, 16, .13, '#f4ead8', 'stone');
+
+  // fountain
+  circle(0, 14, 5.3, .8); b.use('stone').cyl('#efe2cd', 5.1, 5.3, .75, 0, .37, 14, 40).use('path').add(new THREE.TorusGeometry(5.05, .18, 8, 48).rotateX(Math.PI / 2), '#fff', 0, .76, 14).cyl('#fff', .5, .8, 2.2, 0, 1.1, 14, 20).cyl('#fff', 2, .4, .5, 0, 2.3, 14, 28).cyl('#fff', .22, .35, 1.4, 0, 3.1, 14, 16).cyl('#fff', 1, .2, .35, 0, 3.8, 14, 20); lake(0, 14, 4.85, 4.85, .78);
+  const drops = new THREE.InstancedMesh(new THREE.SphereGeometry(.05, 6, 5), new THREE.MeshStandardMaterial({ color: '#e8f8ff', roughness: .1, transparent: true, opacity: .75 }), 260), dm = new THREE.Matrix4(); drops.frustumCulled = false; scene.add(drops); let ft = 0;
+  moving.push(dt => { ft += dt; for (let i = 0; i < 260; i++) { const a = i * 2.4, t = (ft * .8 + i * .137) % 1.35, r = (1.1 + (i % 3) * .45) * t * 1.7; dm.makeScale(1, 1.7, 1).setPosition(Math.cos(a) * r, Math.max(.8, 4 + 3.4 * t - 5 * t * t), 14 + Math.sin(a) * r); drops.setMatrixAt(i, dm); } drops.instanceMatrix.needsUpdate = true; });
+
+  // ---------- fairy castle on its island ----------
+  { const X = 20, Z = -87; b.use('rock').cyl('#d8cfc0', 15, 16.5, 1.4, X, .4, Z, 30);
+    b.use('stone').box('#aebfc6', 22, 5, 9, X, 3, Z + 1).use('wall').box('#f6c9c0', 17, 5, 7, X, 8, Z).box('#fbd9d0', 9, 5, 6, X, 12.6, Z);
+    b.use('path').box('#fff', 22.5, .35, 9.5, X, 5.55, Z + 1).box('#fff', 17.5, .3, 7.4, X, 10.6, Z).use('metal').add(new THREE.CylinderGeometry(.6, 6.4, 4, 4), '#2c6fd6', X, 17, Z, 0, Math.PI / 4);
+    const tower = (dx, dz, y, h, r) => { b.use(y < 4 ? 'stone' : 'wall').cyl(y < 4 ? '#b9c8cd' : '#f9d6cc', r, r * 1.06, h, X + dx, y + h / 2, Z + dz, 18).use('path').cyl('#fff', r * 1.18, r * 1.02, .5, X + dx, y + h, Z + dz, 18).use('metal').cyl('#2c6fd6', .03, r * 1.25, r * 3.6, X + dx, y + h + .2 + r * 1.8, Z + dz, 18).add(new THREE.SphereGeometry(.16, 8, 6), '#f2c230', X + dx, y + h + .3 + r * 3.6, Z + dz).use('glass').box('#1d3950', r * .5, 1.3, .1, X + dx, y + h * .72, Z + dz + r * 1.02); };
+    for (const s of [-1, 1]) { tower(s * 11, 5, .8, 8.6, 1.5); tower(s * 11, -3.4, .8, 7.6, 1.3); tower(s * 8.4, 3, 5.5, 8, 1.1); tower(s * 4.4, 2.6, 10.6, 7.5, .9); }
+    tower(0, -1, 14, 9, 1.5); b.use('stone').box('#d6b0a4', 5, 7.4, 1, X, 4.4, Z + 5.8).use('plain').box('#2a1c14', 2.6, 4, .2, X, 2.9, Z + 6.36).cyl('#2a1c14', 1.3, 1.3, .2, X, 4.9, Z + 6.36, 24, Math.PI / 2);
+    b.use('glass'); for (let i = -3; i <= 3; i++) if (i) b.box('#1d3950', .8, 1.7, .1, X + i * 2.2, 8.2, Z + 3.56); }
+
+  // ---------- tower bridge over the walkway ----------
+  for (const s of [-1, 1]) { const X = -14 + s * 4.6, Z = -70; box(X - 1.5, Z - 1.5, X + 1.5, Z + 1.5, 12); b.use('stone').box('#f0dcc0', 3, 11, 3, X, 5.5, Z).use('path').box('#fff', 3.3, .3, 3.3, X, 7, Z).box('#fff', 3.4, .4, 3.4, X, 11, Z).use('metal').add(new THREE.CylinderGeometry(.05, 1.7, 3.4, 4), '#5c7f96', X, 12.9, Z, 0, Math.PI / 4); for (const a of [-1, 1]) for (const c of [-1, 1]) b.use('stone').cyl('#f0dcc0', .32, .32, 1.8, X + a * 1.35, 12, Z + c * 1.35, 10).use('metal').cyl('#5c7f96', .02, .42, 1.2, X + a * 1.35, 13.5, Z + c * 1.35, 10); b.use('glass').box('#1d3950', 1.1, 2.2, .1, X, 8.8, Z + 1.52).box('#1d3950', 1.1, 2, .1, X, 4.6, Z + 1.52); }
+  b.use('metal').box('#3d86c6', 6.4, .5, 1.4, -14, 9.6, -70).box('#3d86c6', 6.4, .3, 1.4, -14, 7.9, -70); for (let i = -2; i <= 2; i++) b.beam('#e9eef2', [-14 + i * 1.3 - .6, 8, -69.4], [-14 + i * 1.3 + .6, 9.4, -69.4], .06);
+  scene.add(sign(['TOWER BRIDGE'], 4.4, .8, '#0b3d91', '#fff', -14, 7.2, -69.2));
+
+  // ---------- pyramid ----------
+  box(-64, -20, -46, -2, 9); b.use('stone'); for (let i = 0; i < 10; i++) b.box(i % 2 ? '#ecc98c' : '#e2b974', 17.6 - i * 1.75, 1, 17.6 - i * 1.75, -55, .5 + i, -11);
+  b.use('plain').box('#2a1c10', 2.2, 2.8, .3, -55, 1.4, -2.15); scene.add(sign(['EGYPT'], 3.4, .8, '#7a4a12', '#ffe9b0', -55, 3.5, -1.95));
+
+  // ---------- red fort ----------
+  box(-76, -100, -54, -80, 8); b.use('stone').box('#d07a58', 22, 5.4, 20, -65, 2.7, -90); for (const [x, z] of [[-76, -100], [-54, -100], [-76, -80], [-54, -80]]) { circle(x, z, 2.5, 8); b.cyl('#c56c4a', 2.3, 2.6, 7.5, x, 3.75, z, 20); for (let i = 0; i < 10; i++) b.box('#c56c4a', .8, .8, .5, x + Math.cos(i * .628) * 2.1, 7.8, z + Math.sin(i * .628) * 2.1, 0, -i * .628 + 1.57); }
+  for (let i = -9; i <= 9; i += 1.5) b.box('#c56c4a', .8, .8, .5, -65 + i, 5.8, -80.2); b.use('wood').box('#8a6a50', 4, 4, .2, -65, 2, -79.95); scene.add(sign(['PURANA QILA'], 5, .9, '#5a2414', '#ffe9b0', -65, 4.7, -79.9));
+
+  // ---------- glass dome hall ----------
+  { const X = 40, Z = 10; circle(X, Z, 11.4, 9); b.use('stone').cyl('#efe2cd', 11.3, 11.5, .8, X, .4, Z, 48).use('glass').cyl('#5fa8c8', 10.6, 10.6, 6, X, 3.8, Z, 48).use('wall').cyl('#fff', 11.6, 11.2, .8, X, 7.1, Z, 48).use('metal').add(new THREE.SphereGeometry(6, 32, 12, 0, 6.3, 0, 1.5).scale(1, .62, 1), '#1c5fc0', X, 7.4, Z).cyl('#eef2f5', .06, .1, 3, X, 12.4, Z);
+    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; b.box('#f4f7f9', .16, 6, .16, X + Math.cos(a) * 10.7, 3.8, Z + Math.sin(a) * 10.7, 0, -a); } scene.add(sign(['AQUARIA RESTAURANT'], 6, .8, '#0b3d91', '#fff', X - 11.9, 7.1, Z, -Math.PI / 2)); }
+
+  // ---------- pagoda ----------
+  box(31.6, -34.4, 40.4, -25.6, 9); for (let i = 0; i < 3; i++) { const w = 6.4 - i * 1.5, y = i * 3.5; b.use('wall').box('#c23a2c', w, 2.6, w, 36, 1.5 + y, -30).use('metal'); for (const a of [-1, 1]) for (const c of [-1, 1]) b.cyl('#e0a92a', .13, .13, 2.7, 36 + a * (w / 2 + .5), 1.5 + y, -30 + c * (w / 2 + .5), 8); b.use('roof').add(new THREE.CylinderGeometry(w * .42, w * .98, 1.1, 4), '#4f9a72', 36, 3.35 + y, -30, 0, Math.PI / 4); }
+  b.use('metal').cyl('#e0a92a', .03, .2, 1.8, 36, 12, -30).use('stone').box('#d9cbb8', 8.6, .3, 8.6, 36, .15, -30);
+
+  // ---------- food and shops ----------
+  [['CHAI SAMOSA', '#e8a33a'], ['BUN & BURGER', '#d8453a'], ['PUNJABI DHABA', '#3f9b56'], ['JUICE CORNER', '#f08a24'], ['TOPI CHASHMA', '#2c7fc6'], ['PHOTO STUDIO', '#8a4aa8']].forEach(([t, col], i) => {
+    const z = -14 - i * 8.6; box(52, z - 4, 60, z + 4, 6); b.use('wall').box(['#fff0d6', '#ffe2d0', '#e8f4dc'][i % 3], 8, 5.2, 8, 56, 2.6, z).use('path').box('#fff', 8.3, .3, 8.3, 56, 5.3, z).use('stone').box('#d9cbb8', 8.1, .6, 8.1, 56, .3, z).use('plain').box('#33261c', .1, 2, 5, 51.97, 2, z).use('wood').box('#fff', .8, .12, 5.4, 51.7, 1.05, z).use('metal');
+    for (let k = 0; k < 9; k++) b.box(k % 2 ? '#fff' : col, 1.9, .06, .66, 51.2, 3.35, z - 2.64 + k * .66, 0, 0, .32); scene.add(sign([t], 5.8, .95, col, '#fff', 51.93, 4.4, z, -Math.PI / 2)); });
+
+  // nimbu paani stall
+  { const { x, z } = STALL; box(x - 1.7, z - 1, x + 1.7, z + 1, 2.9); b.use('wood').box('#fff', 3.4, 1, 1.6, x, .5, z).use('metal').box('#e8edf0', 3.5, .06, 1.7, x, 1.02, z); for (const dx of [-1.6, 1.6]) for (const dz of [-.9, .9]) b.cyl('#e9eef2', .04, .04, 2.6, x + dx, 1.3, z + dz, 8);
+    for (let i = 0; i < 7; i++) b.box(i % 2 ? '#fff' : '#2f9e4a', .52, .08, 2.4, x - 1.56 + i * .52, 2.65, z); for (let i = 0; i < 6; i++) b.use('glass').cyl('#dff0a0', .055, .045, .17, x - 1.2 + i * .28, 1.13, z + .4, 12).use('plain').add(new THREE.SphereGeometry(.07, 10, 8), '#e9dc35', x + .55 + (i % 3) * .16, 1.12 + (i > 2 ? .1 : 0), z + .3 - (i > 2 ? .06 : 0)); scene.add(sign(['NIMBU PAANI ₹30'], 2.8, .55, '#fdf6d8', '#1d7a36', x, 2.25, z + 1.05)); }
+
+  for (const [x, z] of BINS) { circle(x, z, .35, 1); b.use('metal').cyl('#1f7a3c', .32, .26, .9, x, .5, z, 20).cyl('#145428', .35, .35, .1, x, .98, z, 20).cyl('#111', .2, .2, .02, x, 1.04, z, 16); }
+  for (const [x, z, r] of BENCHES) { const c = Math.cos(r), s = Math.sin(r); circle(x, z, .5, .9); b.use('wood').box('#d8a878', 1.9, .08, .5, x, .46, z, 0, r).box('#d8a878', 1.9, .42, .06, x - s * .27, .8, z - c * .27, 0, r).use('metal'); for (const k of [-.75, .75]) b.box('#22262c', .07, .46, .45, x + c * k, .23, z - s * k, 0, r); }
+
+  // ---------- old style lamps and bunting ----------
+  const L = [[-10, 34], [10, 34], [-10, 26], [10, 26], [-10, 3.5], [10, -14], [-10, 47], [10, 47], [-10, 62], [10, 62], [-17.5, -40], [-17.5, -62], [46, -22], [46, -44], [46, -64], [-24, -106.5], [0, -106.5], [30, -106.5], [-50, -106.5], [-17.5, -84], [-66, 16.6], [-100, 16.6], [-77, -30], [-77, -90], [-89, -120], [-89, -150], [-89, -180], [-20, -175], [30, -175], [80, -106.5], [110, -106.5], [140, -106.5], [90, -173], [130, -173]]; b.use('metal');
+  for (const [x, z] of L) { circle(x, z, .15, 4.5); b.cyl('#161c22', .05, .08, 3.9, x, 1.95, z, 10).cyl('#161c22', .16, .22, .6, x, .3, z, 12).cyl('#fff2c4', .2, .14, .5, x, 4.2, z, 6).cyl('#161c22', .03, .27, .28, x, 4.6, z, 6).cyl('#161c22', .17, .1, .1, x, 3.93, z, 6); }
+  const flag = new THREE.ConeGeometry(.17, .38, 3); for (const z of [34, 26, 47, 62]) for (let i = 1; i < 34; i++) { const k = i / 34; b.add(flag, ['#d3222f', '#f2c230', '#1c5fc0', '#2f9e4a', '#fff'][i % 5], -10 + 20 * k, 4.2 - Math.sin(k * 3.1416) * .7, z, Math.PI); }
+
+  // ---------- parked cars ----------
+  const body = new THREE.Shape(); body.moveTo(-2, .3); body.lineTo(-2.05, .85); body.quadraticCurveTo(-1.95, 1, -1.5, 1.02); body.lineTo(-.95, 1.5); body.quadraticCurveTo(.1, 1.62, .75, 1.46); body.lineTo(1.35, 1); body.quadraticCurveTo(2.1, .92, 2.08, .6); body.lineTo(2.05, .3);
+  const cab = new THREE.Shape(); cab.moveTo(-1.25, 1.03); cab.lineTo(-.86, 1.43); cab.quadraticCurveTo(.1, 1.52, .66, 1.39); cab.lineTo(1.1, 1.03);
+  const ex = (s, d) => new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelSize: .06, bevelThickness: .08, bevelSegments: 3 }).translate(0, 0, -d / 2), cg = ex(body, 1.5), gg = ex(cab, 1.62);
+  [['#a8161c', -34], ['#e9ebee', -30.5], ['#2b3f66', -27], ['#8b9098', 28], ['#f2f3f4', 31.5], ['#5a1f24', 35], ['#c9ccd1', 38.5]].forEach(([c, x]) => { box(x - .95, 44.4, x + .95, 49, 1.5); b.use('metal').add(cg, c, x, 0, 46.7, 0, -Math.PI / 2).use('glass').add(gg, '#1a242c', x, 0, 46.7, 0, -Math.PI / 2).use('plain'); for (const sx of [-.8, .8]) for (const sz of [-1.25, 1.3]) b.cyl('#141517', .33, .33, .24, x + sx, .33, 46.7 + sz, 20, 0, 0, Math.PI / 2).cyl('#b9bfc6', .18, .18, .26, x + sx, .33, 46.7 + sz, 14, 0, 0, Math.PI / 2); });
+
+  // ---------- outside: water park slides, hotel, hills, town ----------
+  const far = new Batch('metal');
+  far.use('hotel').box('#fff', 46, 26, 16, 100, 13, 6).box('#fff', 16, 26, 40, 115, 13, -16).use('wall').box('#fff', 47, 1, 17, 100, 26.5, 6); for (const x of [78, 90, 102, 114]) far.use('wall').cyl('#fff', 1.6, 1.6, 29, x, 14.5, 14.4, 20).use('metal').cyl('#1c5fc0', .05, 1.9, 3, x, 30.5, 14.4, 20); scene.add(sign(['BLUE WORLD HOTEL'], 18, 2.4, '#0b3d91', '#fff', 100, 23, 14.6));
+  for (const [x, z, r, h] of [[40, -285, 40, 30], [0, -290, 34, 22], [80, -280, 30, 19]]) { const g = new THREE.ConeGeometry(r, h, 40, 9, true), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i), k = 1 + .22 * Math.sin(a * 5 + y * .3) + .13 * Math.sin(a * 11 - y * .7); p.setXYZ(i, p.getX(i) * k, y + Math.sin(a * 7) * .8, p.getZ(i) * k); } g.computeVertexNormals(); far.use('rock').add(g, '#d0a184', x, h / 2 - 1, z); }
+  for (let i = 0; i < 74; i++) { const a = rnd() * 6.283, r = 235 + rnd() * 100, x = Math.cos(a) * r, z = -85 + Math.sin(a) * r, h = 6 + rnd() * 13, w = 9 + rnd() * 9; if (z > 58 && z < 104 || z < -240 && x > -50 && x < 125 || x > -165 && x < 178 && z > -262 && z < 104) continue; far.use('flats').box(['#ffd9b0', '#f0b894', '#fff4dc', '#d8cbb4', '#c4dbe0'][i % 5], w, h, w, x, h / 2 - .4, z, 0, rnd()).use('plain').cyl('#22252a', .9, .9, 1.5, x + 1, h + .4, z, 12); }
+  for (let i = 0; i < 50; i++) { const s = i % 2 ? 1 : -1, x = s > 0 ? 158 + rnd() * 12 : -146 - rnd() * 18, z = -235 + rnd() * 270; tree(x, z, 1.2 + rnd() * .7, .001); } for (let x = -150; x < 160; x += 11) tree(x + rnd() * 4, 95 + rnd() * 8, 1.4 + rnd() * .5, .001);
+
+  scene.add(ground.mesh(false), b.mesh(), far.mesh(false));
+
+  // ---------- sky and light ----------
+  loader.load('./assets/tex/sky.webp', t => { t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace; scene.background = scene.environment = t; });
+  scene.environmentIntensity = 1.35; scene.backgroundIntensity = 2.1; scene.fog = new THREE.Fog('#cfdde8', 170, 480);
+  const sunDir = new THREE.Vector3(.556, .741, .376), sun = new THREE.DirectionalLight('#fff0d8', 4.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 170 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04; sun.shadow.radius = 2;
+  scene.add(sun, sun.target);
+  return { sun, sunDir, animate: dt => moving.forEach(f => f(dt)) };
+}
