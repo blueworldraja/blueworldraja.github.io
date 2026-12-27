@@ -59,6 +59,7 @@ export function sfx(name) {
   if (name === 'wings') for (let i = 0; i < 14; i++) hit('bandpass', 700 + Math.random() * 500, t + i * .055 + Math.random() * .02, .05, .5 * (1 - i / 15), 1.2);
   if (name === 'pip') for (const a of [0, .16]) bend('square', 740, 720, t + a, .1, .035);
   if (name === 'pom') { const f = [330, 415, 494, 415]; f.forEach((q, i) => bend('sawtooth', q, q, t + i * .15, .14, .05)); }
+  if (name === 'monkey') for (let i = 0; i < 6; i++) bend('square', 900 + Math.random() * 500, 1500 + Math.random() * 700, t + i * .09, .07, .06);
   if (name === 'moo') { bend('sawtooth', 150, 105, t, 1.3, .22); bend('triangle', 300, 215, t + .05, 1.2, .16); }
   if (name === 'beep') for (const f of [392, 494]) for (const a of [0, .2]) bend('square', f, f, t + a, .15, .09);
   if (name === 'siren') for (let i = 0; i < 4; i++) { bend('square', 620, 940, t + i * .5, .25, .045); bend('square', 940, 620, t + i * .5 + .25, .25, .045); }

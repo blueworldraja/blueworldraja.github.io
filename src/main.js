@@ -6,6 +6,7 @@ import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
 import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
+import { buildMonkeys } from './monkeys.js';
 import { buildTraffic } from './traffic.js';
 import { buildBirds } from './birds.js';
 import { startPhoto } from './photo.js';
@@ -404,7 +405,7 @@ function buyCart(c) {
   if (c.kind === 'balloon' && g.balloons >= 6) return toast('Your hands are full of balloons');
   g.money -= c.cost; audio.sfx('coin'); c.man.talk = 2; hud(); masti.event('snack'); if (Math.random() < .5) later(() => say('cart'), .4);
   if (c.kind === 'balloon') { setBalloons((g.balloons || 0) + 1); return toast(g.balloons < 3 ? 'Buy more, then jump' : g.balloons < 6 ? 'You jump higher now' : 'Jump and hold Space to float!'); }
-  for (const k in snack.userData) snack.userData[k].forEach(m => { m.visible = k === c.kind; }); me.b.foreR.add(snack); snack.position.set(0, -.27, .04); snack.rotation.x = Math.PI / 2; snackT = 9; me.drinkT = 1.6;
+  for (const k in snack.userData) snack.userData[k].forEach(m => { m.visible = k === c.kind; }); me.b.foreR.add(snack); snack.position.set(0, -.27, .04); snack.rotation.x = Math.PI / 2; snackT = 14; me.drinkT = 1.6;
   if (c.kind !== 'golgappa') { g.m.fear = Math.max(0, g.m.fear - 25); g.m.dizzy = Math.max(0, g.m.dizzy - 15); audio.sfx('gulp'); return score(10, 'Yum!'); }
   snackT = 1.2; audio.sfx('gulp'); g.spice = time - (g.spiceT || -99) < 25 ? g.spice + 1 : 1; g.spiceT = time;
   if (g.spice < 7) return score(5 * g.spice, `Golgappa number ${g.spice}`); g.spice = 0; g.m.dizzy = Math.min(78, g.m.dizzy + 45); me.pose = 'shock'; audio.scream(1.1); score(20, 'Too spicy! Get lemon water');
@@ -541,6 +542,7 @@ function drawMap() {
   const at = (x, z, edge) => { let a = ((x - X) * k - (z - Z) * s) * ZOOM, b = ((x - X) * s + (z - Z) * k) * ZOOM; const d = Math.hypot(a, b); if (d > 142) { if (!edge) return null; a *= 142 / d; b *= 142 / d; } return [MID + a, MID + b]; };
   mc.fillStyle = '#7f9a6a'; mc.fillRect(0, 0, 320, 320); mc.save(); mc.translate(MID, MID); mc.rotate(g.yaw); mc.scale(ZOOM / PX, ZOOM / PX); mc.drawImage(base, -MX(X), -MZ(Z)); mc.restore();
   for (const r of ALL) { const p = at(r.door.x, r.door.z); if (p) mark(mc, ...p, 9, g.done.has(r.id) ? '#2f9e4a' : '#d3222f'); }
+  if (g.loot?.mode === 'run') mark(mc, ...at(g.loot.pos.x, g.loot.pos.z, true), 11, '#8a5a2a', 'B');
   if (g.thief?.thief) mark(mc, ...at(g.thief.pos.x, g.thief.pos.z, true), 12, '#e01030', '₹');
   const job = !g.story.m && story.target(); if (job) mark(mc, ...at(job.x, job.z, true), 12, '#d99a00', 'M');
   if (to) mark(mc, ...at(to.x, to.z, true), 13 + pulse * 2, '#d3222f', '!');
@@ -575,7 +577,7 @@ function step(dt) {
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
+  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); monkeys.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
   animate(dt);
@@ -587,6 +589,7 @@ function step(dt) {
 }
 masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), netHit: (to, k) => net?.send({ t: 'hit', to, k }), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
 fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
+const monkeys = buildMonkeys(scene, spots, { g, me, clearPath, settle, holding: () => snackT > 0, drop: () => { snackT = 0; snack.removeFromParent(); }, audio, say, toast, score, crowd });
 wheels = startCarts({ g, me, friends, crowd, staff: masti.staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw });
 const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; { const s = Math.floor((g.wanted || 0) + .001); $('stars').textContent = s ? '★'.repeat(s) + '☆'.repeat(5 - s) : ''; } $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
 // Draw everything once while the ticket is printing, so nothing new has to load in the middle of play.
@@ -709,4 +712,4 @@ addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
 if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); }); addEventListener('pointerup', () => fair.fire(false)); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
