@@ -6,6 +6,7 @@ import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
 import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
 import { buildNight } from './night.js';
+import { buildBirds } from './birds.js';
 import { startExtras } from './extras.js';
 import { startStory } from './story.js';
 import { buildFair, startFair, STALLS } from './fair.js';
@@ -60,6 +61,7 @@ const spots = (() => { // only what you can walk to from the gate
   const all = nodes.filter(n => !inYard(n)), left = new Set(all), go = [all.reduce((a, b) => Math.hypot(a.x, a.z - 30) < Math.hypot(b.x, b.z - 30) ? a : b)], ok = []; left.delete(go[0]);
   while (go.length) { const n = go.pop(); ok.push(n); for (const m of left) if (Math.abs(m.x - n.x) < 7 && Math.abs(m.z - n.z) < 11 && clearPath(n, m)) { left.delete(m); go.push(m); } } return ok;
 })();
+const birds = buildBirds(scene, spots, TOUCH, n => audio.sfx(n));
 const crowd = Array.from({ length: TOUCH ? 24 : 50 }, (_, i) => { const near0 = spots.filter(n => Math.hypot(n.x, n.z - 5) < 60), s = pick(near0), p = spawn(CROWD[i % CROWD.length], s.x + Math.random(), s.z + Math.random(), Math.random() * 6); p.wait = Math.random() * 4; p.pace = 1 + Math.random() * .5; return p; });
 
 for (let i = 0; i < (TOUCH ? 8 : 16); i++) { const z = ZONES.filter(z => z.deep)[i % 5], a = i * 2.4, p = spawn(CROWD[(i * 5 + 2) % CROWD.length], z.x + Math.cos(a) * z.r * .6, z.z + Math.sin(a) * z.rz * .6, a); Object.assign(p, { home: z, wait: i % 4, pace: .8 }); crowd.push(p); } // people already in the pools
@@ -148,8 +150,9 @@ function stroll(p, dt) {
   if (p.held || p.scene || p.fight || p.thief) return;
   if (p.stun > 0) { p.stun -= dt; p.pose = 'fall'; return; }
   if (!p.home && p.pos.distanceToSquared(me.pos) > 6400 && /walk|drive/.test(g.mode)) { const c = spots.filter(n => { const d = Math.hypot(n.x - me.pos.x, n.z - me.pos.z); return d > 45 && d < 70 && (n.x - me.pos.x) * Math.sin(g.yaw) + (n.z - me.pos.z) * Math.cos(g.yaw) > 0; }); if (c.length) { const n = pick(c); p.pos.set(n.x, 0, n.z); p.goal = null; } } // the crowd follows you round the big park, and arrives behind your back
+  if (p.panic > 0) p.panic -= dt;
   if (p.goal) {
-    if (walkTo(p, p.goal, p.pace, dt)) p.goal = null;
+    if (walkTo(p, p.goal, p.panic > 0 ? 4.6 : p.pace, dt)) p.goal = null;
     if ((p.left -= dt) < 0) p.goal = null;
   } else if ((p.wait -= dt) < 0) {
     p.wait = 1 + Math.random() * 6;
@@ -364,7 +367,7 @@ function action() {
   if (g.busy || g.down > 0 || g.sick > 0) return null;
   if (g.mode === 'queue') return queue[0] === me && near(-14, slotZ(0), .4) ? ['Buy ticket ₹600', () => { g.money -= 600; g.ticket = true; audio.sfx('coin'); say('ticket', null, true); leaveLine(); hud(); }] : ['Leave the line', () => { leaveLine(); me.route = []; standAt(me, -11.9, clamp(me.pos.z, 47, 60), 0); }];
   if (g.mode === 'sit') return ['Stand up', () => { const b = g.bench; standAt(me, b[0] + Math.sin(b[2]) * .95, b[1] + Math.cos(b[2]) * .95, b[2]); g.mode = 'walk'; }];
-  const fun = story.action(near) || fair.action(near) || wheels.action(near) || masti.action(near); if (fun) return fun;
+  const fun = extras.action(near) || story.action(near) || fair.action(near) || wheels.action(near) || masti.action(near); if (fun) return fun;
   if (g.mode !== 'walk') return null;
   if (!g.ticket && near(-14, 55.8, 2.6)) return ['Join the ticket line', () => joinLine()];
   if (!g.ticket && near(-12.4, 46.3, 2.4)) return ['Push in at the counter', () => joinLine(true)];
@@ -405,6 +408,7 @@ function stepSnack(dt) {
 function press(code) {
   if (g.mode === 'game') { if (code === 'KeyE' || code === 'Space') fair.fire(true); if (code === 'KeyJ') fair.stop(true); if (!/KeyM|KeyT|Digit/.test(code)) return; }
   if (code === 'KeyE') { const a = action(); if (a) { audio.sfx('click'); a[1](); } }
+  if (code === 'KeyK' && extras.shopping()) return;
   if (code === 'Space' && g.mode === 'walk') return jump();
   if (code === 'KeyF' && g.mode === 'drive') return wheels.horn(); if (code === 'KeyQ' && g.mode === 'drive') return wheels.radio();
   if (code === 'KeyT') return bigMap();
@@ -559,7 +563,7 @@ function step(dt) {
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); separate(); stepDrops(dt);
+  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
   animate(dt);
@@ -582,7 +586,7 @@ const setName = v => { const n = v.trim().slice(0, 14); NAMES.player = n || 'You
 story = startStory({ g, me, friends, crowd, scene, spots, say, toast, score, hud, later, audio, $, saved, rides: ALL, carts, party: t => night.party(t) }); const back = story.load();
 extras = startExtras({ g, me, friends, crowd, everyone, scene, spots, rides, say, toast, score, hud, audio, walkTo, settle, clearPath, setBalloons, setSky: t => { skyTime = t; }, party: t => night.party(t), saved });
 let hero = 0;
-const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); g.story.wearCrown(); saved('hero', i); };
+const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); g.story.wearCrown(); extras?.dress(); saved('hero', i); };
 { // a small portrait of everyone you can be, drawn with the game's own renderer
   const set = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 3 / 4, .1, 10), key = new THREE.DirectionalLight('#fff', 4.5), size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), mine = HEROES[+saved('hero')] ? +saved('hero') : 0;
   set.environment = scene.environment; set.environmentIntensity = 1.8; set.background = new THREE.Color('#9fd0ea'); key.position.set(.6, .6, 3); set.add(key); renderer.setPixelRatio(1); renderer.setSize(120, 160, false);
@@ -644,7 +648,7 @@ const tear = () => { if (time > 0) return start(); $('ticket').classList.add('to
 const pause = () => { if (!g.on) return; bigMap(false); g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('stubsmall').textContent = 'game is paused'; $('menu').classList.remove('off'); };
 $('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Tear'; $('stubsmall').textContent = 'to enter the park';
 $('best').textContent = best ? 'Best score: ' + best : 'First visit';
-if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); saved('samosa', '[]'); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/10, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
+if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); saved('samosa', '[]'); saved('wear', '{}'); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/10, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
 const NOTICES = ['One blue slipper, left foot only, found near the lake.', 'Hold your cap on the coaster. Yesterday’s cap is still in a tree.', 'Please use the dustbin when you feel sick. It is hungry.', 'The lemon water contains lemon. We checked twice.', 'If you jump off a ride, the park will not catch you.', 'The bear has danced since morning. Please clap.', 'Twenty golden samosas are hidden in the park. Who hides samosas?', 'Overheard at the gate: type NAACHO in the code box.', 'Keep an eye on your wallet near the fountain.'];
 let nt = 0; const notice = () => { $('notice').textContent = NOTICES[nt++ % NOTICES.length]; }; notice(); setInterval(() => { if (!g.on) notice(); }, 6000);
 $('cheat').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { $('cheatsay').textContent = extras.cheat(e.target.value); e.target.value = ''; } };
@@ -667,6 +671,7 @@ const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.
   : g.mode === 'queue' ? (g.slot > 0 ? [['KeyF', 'F', 'Push ahead']] : [])
   : g.mode === 'game' ? [['KeyE', TOUCH ? '' : 'Click', fair.label()], ['KeyJ', 'J', 'Leave']]
   : g.mode === 'drive' ? [['KeyF', 'F', 'Horn'], ['KeyQ', 'Q', 'Radio'], ['ShiftLeft', 'Shift', 'Fast', 1], ['Space', 'Space', 'Brake', 1]]
+  : extras.atShop() ? [['KeyK', 'K', 'Next item']]
   : g.mode !== 'walk' ? masti.chips(near) : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyX', 'X', 'Hold to dive', 1]] : []), ['KeyF', 'F', 'Splash'], ['KeyG', 'G', g.carry ? 'Throw' : 'Lift someone'], ...(masti.victim() ? [['KeyP', 'P', 'Pull pants']] : []), ['KeyN', 'N', 'Dance', 1]]
   : [...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';

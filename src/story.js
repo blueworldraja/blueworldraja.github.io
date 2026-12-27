@@ -38,7 +38,7 @@ export function startStory({ g, me, friends, crowd, scene, spots, say, toast, sc
   function fail(why) { s.m = null; s.rest = 5; audio.sfx('fail'); big('Mission failed', why, true); later(() => say('mission_fail', null, true), 1); hud(); }
   // no fixed place: point the map at the nearest thing that will do
   const close = l => { const p = l.map(o => o.door || o).sort((a, b) => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) - Math.hypot(b.x - me.pos.x, b.z - me.pos.z))[0]; return p ? { x: p.x, z: p.z, hint: true } : null; };
-  const guide = q => q.ev === 'snack' ? close(CARTS) : q.ev === 'fair' ? close(STALLS) : q.ev === 'selfie' ? close(LAND.filter(l => !l.note && !l.bear && !g.done2.has(l.name))) : q.ev?.startsWith('ride:') ? close(rides.filter(r => r.id === q.ev.slice(5))) : /cart/.test(q.t) ? close(carts) : null;
+  const guide = q => q.ev === 'snack' ? close(CARTS) : q.ev === 'fair' ? close(STALLS.filter(s => s.id !== 'shop')) : q.ev === 'selfie' ? close(LAND.filter(l => !l.note && !l.bear && !g.done2.has(l.name))) : q.ev?.startsWith('ride:') ? close(rides.filter(r => r.id === q.ev.slice(5))) : /cart/.test(q.t) ? close(carts) : null;
   const target = () => { const q = step(); if (q) return q.at ? { ...near(q.at), r: q.r } : guide(q); return g.inside && s.rest <= 0 ? { ...near(job().from), r: 1.5, start: true } : null; };
   // ---------- keep the progress on this device ----------
   let last = ''; const save = () => { if (!g.ticket) return; const t = JSON.stringify({ money: g.money, points: g.points, done: [...g.done], i: s.i }); if (t !== last) saved('park', last = t); };

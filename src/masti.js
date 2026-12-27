@@ -158,13 +158,14 @@ export function startMasti(c) {
   const swing = (p, kind) => { p.strike = kind; p.strikeT = .42; audio.sfx('whoosh'); }, shove = (p, from, d) => { const a = Math.atan2(p.pos.x - from.pos.x, p.pos.z - from.pos.z); p.pos.x += Math.sin(a) * d; p.pos.z += Math.cos(a) * d; settle(p, .35); };
   const stars = p => puff(4, p.pos.x, p.pos.y + 1.7, p.pos.z);
   function anger(p) { if (friends.includes(p) && Math.random() > .5) return; if (!foes.has(p)) later(() => say('fight', p.who), 1); foes.add(p); p.fight = true; p.foeT = 9; p.cd = .8; }
+  function panic(at, r) { for (const p of crowd) if (p !== at && !p.home && !p.fight && !p.thief && !p.held && !(p.stun > 0) && p.pos.distanceTo(at.pos) < r) { if (p.who === 'ladka') { p.goal = null; p.wait = 4; p.lookAt = at; p.laugh = 3; continue; } const a = Math.atan2(p.pos.x - at.pos.x, p.pos.z - at.pos.z); for (const o of [0, .6, -.6, 1.2, -1.2]) { const t = { x: p.pos.x + Math.sin(a + o) * 9, z: p.pos.z + Math.cos(a + o) * 9 }; if (clearPath(p.pos, t)) { p.goal = t; p.left = 4; p.panic = 4; break; } } } }
   let hitT = 0, bruises = 0, bruiseT = 0; const foes = new Set();
   function strike(kind) {
     if (time < hitT || g.hop || g.carry || g.down > 0 || g.sick > 0) return; hitT = time + .5; const p = rival(2.1); swing(me, kind);
     if (!p) { later(() => { audio.sfx('cricket'); say('miss'); }, .5); return; }
     me.yaw = Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z); me.root.rotation.y = me.yaw; g.face = .45;
     later(() => {
-      if (g.mode !== 'walk' || p.pos.distanceTo(me.pos) > 2.4) return; audio.sfx(kind); p.reel = .55; p.reelSide = Math.random() < .5 ? 1 : -1; p.goal = null; stars(p); shove(p, me, kind === 'kick' ? .8 : .35); g.shake = kind === 'slap' ? .12 : .2;
+      if (g.mode !== 'walk' || p.pos.distanceTo(me.pos) > 2.4) return; audio.sfx(kind); panic(p, 7); p.reel = .55; p.reelSide = Math.random() < .5 ? 1 : -1; p.goal = null; stars(p); shove(p, me, kind === 'kick' ? .8 : .35); g.shake = kind === 'slap' ? .12 : .2;
       if (!(p.hurtT > time)) p.hp = 3; p.hurtT = time + 12; p.hp -= kind === 'kick' ? 1.5 : 1; crime(2.6, 'You were fighting.'); heat(staff.includes(p) ? 1 : friends.includes(p) ? .12 : .34);
       if (p.hp <= 0) { foes.delete(p); p.fight = false; p.stun = 3.5; p.goal = null; if (p.chase) calm(p); if (!friends.includes(p)) heat(.7); audio.sfx('boom'); laughAt(p, 9, 3); later(() => say('ko', null, true), .5); score(35, 'Knocked out'); event('ko'); if (staff.includes(p)) { g.why = 'You hit a guard!'; for (const q of staff) if (q !== p && q.pos.distanceTo(p.pos) < 40) chase(q); } return; }
       score(5, { slap: 'Chataak!', punch: 'Dhishoom!', kick: 'Dhadaam!' }[kind]); say('hurt', p.who); if (staff.includes(p)) { g.why = 'You hit a guard!'; chase(p); } else anger(p);

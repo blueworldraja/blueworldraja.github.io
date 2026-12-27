@@ -1,6 +1,8 @@
 // Things that find you while you wander: hidden golden samosas, a pickpocket to chase, and cheat codes.
 import * as THREE from 'three';
 import { glowMap } from './night.js';
+import { Batch } from './world.js';
+import { STALLS } from './fair.js';
 
 export const SAMOSAS = 20;
 export function startExtras({ g, me, friends, crowd, everyone, scene, spots, rides, say, toast, score, hud, audio, walkTo, settle, clearPath, setBalloons, setSky, party, saved }) {
@@ -29,6 +31,15 @@ export function startExtras({ g, me, friends, crowd, everyone, scene, spots, rid
     walkTo(p, T.go, T.t < 3 ? 5.7 : 4.7, dt); settle(p); cone.visible = true; cone.position.set(p.pos.x, 2.25 + Math.sin(T.t * 6) * .08, p.pos.z);
   }
 
+  // ---------- the fashion stall: things you wear ----------
+  const black = '#14161a', WEAR = {
+    chashma: ['sunglasses', 200, 'head', b => { b.box(black, .062, .042, .012, .036, .1, .104).box(black, .062, .042, .012, -.036, .1, .104).box(black, .03, .008, .01, 0, .11, .106); for (const s of [-1, 1]) b.box(black, .006, .01, .11, s * .074, .108, .052); }],
+    topi: ['red cap', 150, 'head', b => b.add(new THREE.SphereGeometry(.124, 18, 10, 0, 6.3, 0, 1.5).scale(1, .85, 1.12), '#d8232f', 0, .145, .004).add(new THREE.CylinderGeometry(.095, .1, .012, 18, 1, false, -1.57, 3.14), '#a81522', 0, .155, .085)],
+    chain: ['gold chain', 900, 'spine', b => b.add(new THREE.TorusGeometry(.105, .011, 8, 30).scale(1, 1.25, 1).rotateX(-.28), '#ffc72a', 0, .4, .085).add(new THREE.CylinderGeometry(.034, .034, .012, 18).rotateX(Math.PI / 2 - .2), '#ffc72a', 0, .262, .13)],
+  }, kit = {}; let owned, item = 0; try { owned = JSON.parse(saved('wear')) || {}; } catch { owned = {}; } // name → worn or not
+  function dress() { for (const k in WEAR) { if (!owned[k]) { kit[k]?.removeFromParent(); continue; } if (!kit[k]) { const b = new Batch('metal'); WEAR[k][3](b); kit[k] = b.mesh(); } me.b[WEAR[k][2]].add(kit[k]); } } dress();
+  const shop = STALLS.find(s => s.id === 'shop'), atShop = () => !!shop && g.mode === 'walk' && Math.hypot(me.pos.x - shop.door.x, me.pos.z - shop.door.z) < 1.9;
+
   // ---------- cheat codes ----------
   const CODES = {
     PAISA: ['₹5000 in your pocket', () => { g.money += 5000; }], HAWA: ['Six balloons. Jump and hold Space', () => setBalloons(6)], SHARIF: ['Guards have forgotten you', () => { g.wanted = 0; g.crime = 0; for (const p of everyone) p.chase = null; }], BADMASH: ['Five stars. Run!', () => { g.wanted = 5; }],
@@ -36,6 +47,8 @@ export function startExtras({ g, me, friends, crowd, everyone, scene, spots, rid
   };
   return {
     cheat(t) { const c = CODES[t.trim().toUpperCase()]; if (!c) { audio.sfx('no'); return 'No such code'; } c[1](); audio.sfx('horn'); hud(); return c[0]; }, get found() { return found.size; }, rob, all,
+    dress, atShop, shopping: () => atShop() && (item = (item + 1) % 3, true),
+    action() { if (!atShop()) return null; const k = Object.keys(WEAR)[item], [name, cost] = WEAR[k], has = k in owned; return [has ? `${owned[k] ? 'Take off' : 'Put on'} the ${name}` : `Buy ${name} ₹${cost}`, () => { if (!has) { if (g.money < cost) { audio.sfx('no'); return toast('Not enough money'); } g.money -= cost; audio.sfx('coin'); score(20, 'Looking sharp!'); say('style', null, true); } owned[k] = !owned[k]; saved('wear', JSON.stringify(owned)); dress(); hud(); }]; },
     step(dt, time) {
       for (let i = 0; i < all.length; i++) { const m = all[i]; if (!m.visible) continue; m.rotation.y = time * 2 + i; if (g.mode === 'walk' && Math.abs(m.position.x - me.pos.x) < 1 && Math.abs(m.position.z - me.pos.z) < 1 && Math.abs(m.position.y - 1 - me.pos.y) < 1.4) eat(i); }
       if (g.bigHeads || big) { big = g.bigHeads; for (const p of everyone) p.b.head.scale.setScalar(big ? 2.1 : 1); }

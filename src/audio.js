@@ -56,6 +56,7 @@ export function sfx(name) {
   if (name === 'pop') { hit('highpass', 900, t, .06, 1.3); bend('sine', 500, 120, t, .07, .3); }
   if (name === 'bat') { hit('bandpass', 850, t, .06, 1.8, 1.5); bend('triangle', 420, 190, t, .09, .6); }
   if (name === 'bell') for (let i = 0; i < 4; i++) for (const [f, v] of [[1180, .3], [2360, .12], [3170, .07]]) tone('sine', f, t + i * .16, 1.4, v);
+  if (name === 'wings') for (let i = 0; i < 14; i++) hit('bandpass', 700 + Math.random() * 500, t + i * .055 + Math.random() * .02, .05, .5 * (1 - i / 15), 1.2);
   if (name === 'beep') for (const f of [392, 494]) for (const a of [0, .2]) bend('square', f, f, t + a, .15, .09);
   if (name === 'siren') for (let i = 0; i < 4; i++) { bend('square', 620, 940, t + i * .5, .25, .045); bend('square', 940, 620, t + i * .5 + .25, .25, .045); }
   if (name === 'boing') { const o = tone('sine', 180, t, .7, .35); for (let i = 0; i < 9; i++) o.frequency.linearRampToValueAtTime(i % 2 ? 190 + i * 8 : 420 - i * 22, t + .07 * (i + 1)); }
