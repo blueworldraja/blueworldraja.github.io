@@ -59,15 +59,15 @@ export class Person {
     mesh.bind(new THREE.Skeleton(bones, m.inverses), new THREE.Matrix4());
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.7);
     mesh.castShadow = true;
-    if (look.pal) this.shorts();
+    if (look.pal) this.shorts(look.short);
     const w = look.wide || 1, h = look.size || 1; mesh.scale.set(w * h, h, w * h);
     this.root.add(mesh);
   }
   // Prank: trousers drop to the ankles and heart-print boxers stay on. Painted in the shader, so no second model.
-  shorts() {
+  shorts(bare) {
     const m = this.mesh.material = this.mesh.material.clone(), u = this.pant = { value: 0 }, j = this.model.joints, hip = j[0].y;
     const [cloth, shin, skin] = tint(this.model, m.map, [j[7].x * 1.3, hip * .74, .09], [j[8].x, j[8].y * .55, .07], [.045, j[2].y + .05, .1]);
-    this.cloth = cloth; const far = (a, b) => Math.hypot(a.r - b.r, a.g - b.g, a.b - b.b), bare = far(shin, skin) < far(shin, cloth); this.hem = bare ? j[8].y - .02 : .1; if (bare) skin.copy(shin); this.loose?.removeFromParent(); this.loose = null; // short trousers end at the knee
+    this.cloth = cloth; this.hem = bare ? j[8].y - .02 : .1; if (bare) skin.copy(shin); this.loose?.removeFromParent(); this.loose = null; // short trousers end at the knee
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uPant: u, uSkin: { value: skin } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPant; varying vec3 vAt; varying float vLow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vLow = 0.; for (int i = 0; i < 4; i++) { float b = skinIndex[i]; if (b < .5 || b > 6.5) vLow += skinWeight[i]; }');
@@ -134,6 +134,8 @@ export class Person {
       const h = this.hop ? Math.abs(Math.sin(t * 8)) : 0; to(b.legL, -.42, -.07); to(b.legR, -.42, .07); to(b.shinL, .75); to(b.shinR, .75); to(b.armL, -.5, -.3); to(b.armR, -.5, .3); to(b.foreL, -.55, -.35); to(b.foreR, -.55, .35); to(b.spine, .38); to(b.head, -.1, Math.sin(t * 4) * .12); lift(.84 + h * .12);
     } else if (this.pose === 'laugh') {
       const s = Math.sin(t * 15), r = Math.sin(t * 1.7) * .5 + .5; to(b.spine, .1 + r * .45 + s * .05); to(b.head, -.35 + r * .3 + s * .06); to(b.armL, -.55, -.25); to(b.foreL, -1.5, -.3); to(b.armR, -1.35 - s * .05, -.05); to(b.foreR, -.12); to(b.legL, -.15, .08); to(b.legR, -.15, -.08); to(b.shinL, .3); to(b.shinR, .3); lift(.89 + s * .008);
+    } else if (this.pose === 'guard') { // fists up
+      const s = Math.sin(t * 6) * .05; to(b.armL, -1.05 + s, .1); to(b.armR, -.95 - s, -.1); to(b.foreL, -1.75); to(b.foreR, -1.85); to(b.legL, -.3, .1); to(b.legR, .2, -.1); to(b.shinL, .35); to(b.shinR, .3); to(b.spine, .15); to(b.head, .1); lift(.89);
     } else if (this.pose === 'jump') { // knees up, arms out
       to(b.legL, -1.25, .1); to(b.legR, -.75, -.1); to(b.shinL, 1.5); to(b.shinR, 1.35); to(b.armL, -.7, .8); to(b.armR, -.7, -.8); to(b.foreL, -.6); to(b.foreR, -.6); to(b.spine, .2); lift(.98);
     } else if (this.pose === 'duck') { // bent low, still able to creep forward
@@ -151,6 +153,14 @@ export class Person {
     }
     if (this.smoking) { const d = clamp01(Math.sin(t * 2.6) * 2); to(b.armR, -.35 - d * .75, -.1 + d * .22, 1); to(b.foreR, -.9 - d * 1.35, d * .25, 1); }
     if (this.drinkT > 0) { to(b.armR, -1.5, .15, 1); to(b.foreR, -1.75, .2, 1); to(b.head, -.5); }
+    if (this.strikeT > 0) { // slap, punch or kick: wind up, then snap through
+      const q = 1 - (this.strikeT -= dt) / .42, w = q < .35 ? q / .35 : 0, h = q < .35 ? 0 : 1 - Math.max(0, q - .6) / .4, set = (o, x, y, z) => { o.rotation.set(x, y, z); };
+      if (this.strike === 'kick') { set(b.legR, .7 * w - 1.55 * h, 0, 0); set(b.shinR, 1.3 * w + .1 * h, 0, 0); b.spine.rotation.x = -.35 * h; set(b.armL, -.6 * h, 0, .8 * h); set(b.armR, .5 * h, 0, -.6 * h); }
+      else if (this.strike === 'slap') { set(b.armR, -1.35, 0, -1.3 * w + .75 * h); set(b.foreR, -.35 * w - .1, 0, 0); b.spine.rotation.y = -.5 * w + .6 * h; }
+      else { set(b.armR, .6 * w - 1.6 * h, 0, 0); set(b.foreR, -2 * w - .05 * h, 0, 0); b.spine.rotation.y = -.35 * w + .45 * h; b.spine.rotation.x = .2 * h; }
+      if (this.strikeT <= 0) b.spine.rotation.y = 0;
+    }
+    if (this.reel > 0) { this.reel -= dt; const h = Math.min(1, this.reel * 4); b.head.rotation.z = .55 * h * (this.reelSide || 1); b.spine.rotation.x = -.3 * h; b.armL.rotation.x = -1.7 * h; b.foreL.rotation.x = -2 * h; if (this.reel <= 0) b.head.rotation.z = 0; }
     if (this.spitT > 0) { to(b.head, .35); to(b.spine, .22); }
     this.talk = Math.max(0, (this.talk || 0) - dt);
     this.mesh.rotation.x += (lean - this.mesh.rotation.x) * (1 - Math.exp(-dt * 7));
@@ -159,7 +169,7 @@ export class Person {
 }
 
 export const LOOKS = {
-  player: { model: 'player' }, golu: { pal: 1, model: 'golu', wide: 1.16, size: .97 }, pintu: { pal: 1, model: 'pintu', size: 1.02 }, lala: { pal: 1, model: 'lala' }, bablu: { pal: 1, model: 'bablu', size: 1.03 },
+  player: { model: 'player' }, golu: { pal: 1, short: 1, model: 'golu', wide: 1.16, size: .97 }, pintu: { pal: 1, model: 'pintu', size: 1.02 }, lala: { pal: 1, model: 'lala' }, bablu: { pal: 1, model: 'bablu', size: 1.03 },
   guard: { model: 'guard', size: 1.04 }, clerk: { model: 'clerk' }, nimbu: { model: 'kurta', skin: 1 },
 };
 // Who you can play as.

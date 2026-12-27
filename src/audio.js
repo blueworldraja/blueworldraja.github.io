@@ -42,6 +42,22 @@ export function sfx(name) {
   if (name === 'thunder') { const n = noise('lowpass', 160, .4, t + 3.2); n.g.gain.setValueAtTime(.001, t); n.g.gain.exponentialRampToValueAtTime(.9, t + .15); n.g.gain.exponentialRampToValueAtTime(.001, t + 3); }
   if (name === 'clap') { const n = noise('bandpass', 1900, .7, t + .12); n.g.gain.setValueAtTime(.9, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .1); }
   if (name === 'splash') { const n = noise('bandpass', 1400, .5, t + .7); n.g.gain.setValueAtTime(.5, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .65); n.f.frequency.linearRampToValueAtTime(500, t + .6); }
+  const hit = (type, f, at, len, vol, q = .7, to) => { const n = noise(type, f, q, at + len + .03); n.g.gain.setValueAtTime(0, t); n.g.gain.setValueAtTime(vol, at); n.g.gain.exponentialRampToValueAtTime(.001, at + len); if (to) n.f.frequency.linearRampToValueAtTime(to, at + len); }, bend = (type, a, b, at, len, vol) => tone(type, a, at, len, vol).frequency.linearRampToValueAtTime(b, at + len);
+  if (name === 'whoosh') hit('bandpass', 500, t, .2, .5, 1.2, 1600);
+  if (name === 'slap') { hit('bandpass', 1500, t, .07, 1.6, .6); hit('highpass', 3200, t, .035, 1.1); hit('bandpass', 1300, t + .11, .08, .3); hit('bandpass', 1200, t + .22, .08, .12); } // chataak, with an echo
+  if (name === 'punch') { bend('sine', 190, 55, t, .16, .9); hit('lowpass', 900, t, .09, 1.2); hit('bandpass', 2200, t, .03, .5); }
+  if (name === 'kick') { bend('sine', 130, 38, t, .28, 1); hit('lowpass', 600, t, .15, 1.3); }
+  if (name === 'boom') { bend('sine', 95, 32, t, 1.5, 1); bend('triangle', 190, 60, t, .35, .4); hit('lowpass', 300, t, .9, .8); } // the big reel drop
+  if (name === 'fail') [[294, .3], [277, .3], [262, .3], [247, .95]].reduce((a, [f, len]) => { bend('sawtooth', f, f * .95, a, len, .13); bend('square', f / 2, f * .47, a, len, .06); return a + len + .03; }, t); // sad trombone
+  if (name === 'horn') for (const a of [0, .16, .32]) for (const f of [466, 587, 698]) bend('sawtooth', f, f * .985, t + a, a === .32 ? .75 : .13, .09);
+  if (name === 'drama') [[0, 196, .16], [.18, 196, .16], [.36, 311, 1.1]].forEach(([a, f, len]) => { for (const m of [1, 1.19, 1.5]) tone('sawtooth', f * m, t + a, len, .09); bend('sine', 90, 50, t + a, .3, .6); }); // serial-style shock
+  if (name === 'scratch') { hit('bandpass', 900, t, .12, 1, 4, 3200); hit('bandpass', 3200, t + .13, .2, 1, 4, 500); }
+  if (name === 'siren') for (let i = 0; i < 4; i++) { bend('square', 620, 940, t + i * .5, .25, .045); bend('square', 940, 620, t + i * .5 + .25, .25, .045); }
+  if (name === 'boing') { const o = tone('sine', 180, t, .7, .35); for (let i = 0; i < 9; i++) o.frequency.linearRampToValueAtTime(i % 2 ? 190 + i * 8 : 420 - i * 22, t + .07 * (i + 1)); }
+  if (name === 'cricket') for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) tone('sine', 4300, t + i * .5 + k * .045, .035, .07);
+  if (name === 'step') hit('lowpass', 420 + Math.random() * 260, t, .06, .16);
+  if (name === 'wade') hit('bandpass', 700 + Math.random() * 400, t, .22, .14, .8, 350);
+  if (name === 'click') tone('square', 900, t, .03, .04);
   if (name === 'whistle') for (const [a, len] of [[0, .22], [.3, .6]]) for (const f of [2350, 2480]) { const o = tone('sine', f, t + a, len, .16), v = ctx.createOscillator(), vg = ctx.createGain(); v.frequency.value = 32; vg.gain.value = 130; v.connect(vg).connect(o.frequency); v.start(t + a); v.stop(t + a + len); }
   if (name === 'laugh') for (let p = 0; p < 4; p++) { const f = 170 + p * 55 + Math.random() * 40; for (let i = 0; i < 7; i++) { const a = t + p * .09 + i * .17, n = noise('bandpass', f * 5, 4, a + .12); n.g.gain.setValueAtTime(0, t); n.g.gain.setValueAtTime(.12, a); n.g.gain.linearRampToValueAtTime(0, a + .1); const o = tone('sawtooth', f * (1.15 - i * .03), a, .11, .035); o.frequency.linearRampToValueAtTime(f * .8, a + .11); } }
   if (name === 'match') { const n = noise('highpass', 3000, .6, t + .5); n.g.gain.setValueAtTime(.35, t); n.g.gain.exponentialRampToValueAtTime(.001, t + .45); }
