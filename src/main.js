@@ -18,10 +18,10 @@ import { startPhoto } from './photo.js';
 import { startExtras } from './extras.js';
 import { startStory } from './story.js';
 import { buildFair, startFair, STALLS } from './fair.js';
-import { buildDress, startDress, COUNTER, CROWD_AT } from './dress.js';
+import { buildDress, startDress, COUNTER, ROOMS, CROWD_AT } from './dress.js';
 import { buildCarts, startCarts, model as cartModel } from './cart.js';
 import { buildDecor, CARTS, BALLOONS } from './decor.js';
-import { buildMasti, startMasti, PAAN } from './masti.js';
+import { buildMasti, startMasti, PAAN, TOILETS } from './masti.js';
 import { connect, cleanCode, cleanText } from './net.js';
 import { box, rail, boxes, circles, pushOut, settle, blocked, clearPath, camReach } from './collide.js';
 import { newMeters, stepMeters, dizzyLevel, cutLine, clamp } from './state.js';
@@ -414,7 +414,7 @@ function action() {
   if (!g.ticket && near(-12.4, 46.3, 2.4)) return ['Push in at the counter', () => joinLine(true)];
   if (!g.inside && near(0, 41, 4.4) && me.pos.z > 40) return ['Show ticket to the guard', () => {
     if (!g.ticket) { audio.sfx('no'); return say('gate_no', null, true); }
-    if (!masti.gate()) return; g.inside = true; boxes.splice(boxes.indexOf(gateBar), 1); act2('band'); say('gate_band', null, true); hud();
+    if (!masti.gate()) return; openGate(); act2('band'); say('gate_band', null, true); hud();
   }];
   for (const r of rides) if (near(r.door.x, r.door.z, 2.8) && me.pos.y < 2 || r.top && near(r.top.x, r.top.z, 2.2) && Math.abs(me.pos.y - r.top.y) < 1) return r.need && g.item !== r.need ? [`Take a ${r.need} first`, () => { audio.sfx('no'); toast(`Get a ${r.need} from the yellow ${r.need.toUpperCase()}S stand`); }] : ['Ride ' + r.name, () => board(r)];
   if (near(STALL.x, STALL.z + 1.6, 1.9)) return ['Buy lemon water ₹30', () => { if (g.money < 30) return say('nimbu_poor'); g.money -= 30; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - 45); g.vomitIn = 0; say('nimbu', null, true); hud(); }];
@@ -436,13 +436,14 @@ function inPack(kind) { for (const k in snack.userData) snack.userData[k].forEac
 function inHand(kind, secs) { inPack(kind); me.b.foreR.add(snack); snackT = secs; me.drinkT = 1.6; }
 // ---------- the gate: a paper band on the wrist, then a mango drink picked up from the table ----------
 let scene2 = null; const band = new THREE.Mesh(new THREE.CylinderGeometry(.047, .047, .03, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#ff2f86', emissive: '#ff2f86', emissiveIntensity: .25, roughness: .5, side: THREE.DoubleSide }));
+const openGate = () => { g.inside = true; const i = boxes.indexOf(gateBar); if (i >= 0) boxes.splice(i, 1); }, wearBand = () => { band.position.y = -.19; for (const p of friends) p.b.foreL.add(band.clone()); me.b.foreL.add(band); };
 const act2 = kind => { scene2 = { kind, t: 0 }; g.mode = 'act'; g.vel.set(0, 0, 0); g.hop = false; };
 function stepGate(dt) {
   for (const p of everyone) if (p.jostle >= 0) p.root.rotation.z = Math.sin(time * 5 + p.jostle * 2) * .05;
   if (!scene2) return; const drink = scene2.kind === 'drink', t = scene2.t, at = s => t < s && t + dt >= s, k = 1 - Math.exp(-dt * 5), end = drink ? 5.6 : 2.8, who = drink ? server : guard;
   let d = ((t < end - .8 ? me.yaw + (drink && t < 2 ? -2.4 : .5) : 0) - g.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; g.yaw += d * k; g.pitch += (-.1 - g.pitch) * k; // see it from the front
   if (t < 1.9) turn(me, Math.atan2(who.pos.x - me.pos.x, who.pos.z - me.pos.z), dt, 8);
-  if (!drink) { if (t < 1.8) me.bandT = .1; if (at(.9)) { band.position.y = -.19; for (const p of friends) p.b.foreL.add(band.clone()); me.b.foreL.add(band); audio.sfx('coin'); toast('Band on. Now get your free drink'); } }
+  if (!drink) { if (t < 1.8) me.bandT = .1; if (at(.9)) { wearBand(); audio.sfx('coin'); toast('Band on. Now get your free drink'); } }
   else {
     if (at(.1)) { server.b.foreR.add(snack); inPack('frooti'); } if (t < 1.7) server.aimT = .1; if (t > .8 && t < 1.7) me.bandT = .1; // he picks one up and holds it out
     if (at(1.7)) { inHand('frooti', 13); me.drinkT = 3.8; audio.sfx('gulp'); g.m.fear = 0; } if (at(3.2)) audio.sfx('gulp');
@@ -507,7 +508,7 @@ function jumpOff() {
   const r = g.ride; me.root.getWorldPosition(head); if (head.y < 1.6 || r.dark) return fade(() => { leaveRide(r); toast('You got off early'); });
   g.jumped = r; g.from = head.y + .5; standAt(me, head.x, head.z, me.yaw); me.pos.y = head.y + .3; g.vel.copy(g.rideVel || V(0, 0, 0)).clampLength(0, 14); g.vel.y = Math.max(0, g.vel.y) + 2.4; g.ride = null; g.mode = 'air'; g.yaw = Math.atan2(me.pos.x - r.door.x, me.pos.z - r.door.z) + Math.PI; g.pitch = -.35; audio.scream(.8); say('jump', null, true);
 }
-function die(why) { g.mode = 'dead'; me.pose = 'fall'; g.vel.set(0, 0, 0); if (g.carry) { g.carry.held = false; g.carry = null; } audio.setWind(0); $('deadwhy').textContent = why; $('dead').hidden = false; document.exitPointerLock?.(); g.freePointer = true; audio.sfx('boom'); say('dead', null, true); score(-50, 'Ouch'); }
+function die(why) { g.mode = 'dead'; me.pose = 'fall'; g.vel.set(0, 0, 0); if (g.carry) { g.carry.held = false; g.carry = null; } audio.setWind(0); $('deadwhy').textContent = why; $('dead').hidden = false; bigMap(false); document.exitPointerLock?.(); g.freePointer = true; audio.sfx('boom'); say('dead', null, true); score(-50, 'Ouch'); }
 function revive() {
   if (g.mode !== 'dead') return; $('dead').hidden = true; g.freePointer = false; if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {});
   const r = g.jumped, z = g.water; g.jumped = null; g.water = null; g.leaveCart();  g.air = 1; g.under = 0; Object.assign(g.m, newMeters()); g.money = Math.max(0, g.money - 100); me.pos.y = 0;
@@ -610,9 +611,30 @@ function drawMap() {
   if (to) { bc.strokeStyle = '#ffd84d'; bc.lineWidth = PX * 1.5; bc.beginPath(); bc.arc(MX(to.x), MZ(to.z), R * 1.6 + pulse * PX, 0, 7); bc.stroke(); }
   arrow(bc, MX(X), MZ(Z), PX * 7, -g.yaw);
 }
+// The map's buttons: pick a group, press a place, and you stand there.
+const SHOWS = ['bharat', 'samandar', 'filmy', 'haveli', 'space', 'show7d'], AT = (name, x, z, out) => ({ name, x, z, out });
+const GROUPS = { Rides: [], Water: [], Shows: [], Places: [] }; let group = 'Rides';
+ALL.forEach((r, i) => GROUPS[SHOWS.includes(r.id) ? 'Shows' : r.need || r.id === 'raft' || ZONES.includes(r) && r.id !== 'maze' ? 'Water' : 'Rides'].push({ ...AT(r.name, r.door.x, r.door.z), n: i + 1, id: r.id }));
+GROUPS.Places.push(AT('Ticket counter', -14, 56.4, true), AT('Paan shop', PAAN.x, PAAN.z + 2, true), AT('Mango drink', DRINKS.x, DRINKS.z + 1.4), AT('Dress counter', COUNTER.x, COUNTER.z + 1.9), AT('Changing room', ROOMS[0].x, ROOMS[0].z + .6), AT('Food street', 48.6, -14), AT('Toilet', TOILETS[0].x, TOILETS[0].z), { name: 'Battery cart', get x() { return carts[0].x + 2; }, get z() { return carts[0].z; } },
+  ...STALLS.map(s => AT(s.name, s.door.x, s.door.z)), ...LAND.map(l => AT(l.name, l.x, l.z + 1)));
+const NOGO = { ride: 'Get off the ride first', dead: 'You are in no state to walk', caught: 'Deal with the guard first' };
+function goTo(p) {
+  if (g.busy || g.carry || g.hop || !/walk|sit|queue|drive/.test(g.mode)) { audio.sfx('no'); return toast(NOGO[g.mode] || 'Finish this first'); }
+  if (!p.out && !g.inside) { // from outside, the ticket is bought on the way in
+    if (!g.ticket) { if (g.money < 600) { audio.sfx('no'); return toast('You need ₹600 for the ticket'); } g.money -= 600; g.ticket = true; }
+    if (g.mode === 'queue') leaveLine(); openGate(); wearBand();
+  }
+  bigMap(false); audio.sfx('click');
+  fade(() => { if (g.mode === 'queue') leaveLine(); g.leaveCart(); me.route = []; g.water = null; g.under = 0; g.vel.set(0, 0, 0); standAt(me, p.x, p.z, Math.PI); me.ok = null; settle(me); g.mode = 'walk'; g.yaw = 0; g.pitch = -.12; hud(); toast(p.name); });
+}
+function fillMap() {
+  $('maptabs').replaceChildren(...Object.keys(GROUPS).map(k => { const b = document.createElement('button'); b.type = 'button'; b.textContent = k; b.setAttribute('aria-pressed', k === group); b.onclick = () => { group = k; fillMap(); $('maptabs').children[Object.keys(GROUPS).indexOf(k)].focus(); }; return b; }));
+  $('biglist').replaceChildren(...GROUPS[group].map(p => { const b = document.createElement('button'); b.type = 'button'; if (p.n) { const n = document.createElement('i'); n.textContent = p.n; b.append(n); } b.append(p.name); if (g.done.has(p.id)) b.className = 'ok'; b.onclick = () => goTo(p); return b; })); $('biglist').scrollLeft = 0;
+}
 function bigMap(open = $('bigmap').hidden) {
-  $('bigmap').hidden = !open; if (!open) return;
-  $('biglist').replaceChildren(...ALL.map((r, i) => { const li = document.createElement('li'); li.textContent = r.name; li.value = i + 1; li.className = g.done.has(r.id) ? 'ok' : ''; return li; }), Object.assign(document.createElement('li'), { textContent: 'C. DRESS COUNTER', style: 'list-style:none' }));
+  if (open === !$('bigmap').hidden) return; $('bigmap').hidden = !open;
+  if (open) { fillMap(); g.freePointer = true; document.exitPointerLock?.(); return; } // the mouse is needed for the buttons
+  document.activeElement?.blur(); if (!/dead|caught/.test(g.mode) && $('photo').hidden) { g.freePointer = false; if (!TOUCH && g.on) $('gl').requestPointerLock?.()?.catch?.(() => {}); }
 }
 
 // ---------- every panel on the game screen folds away ----------
@@ -621,6 +643,7 @@ for (const [id, [key, label]] of Object.entries(FOLD)) { const b = Object.assign
 function fold(id, off) { const el = $(id), b = el.querySelector('.fold'), min = el.classList.toggle('min', off); b.textContent = (TOUCH ? '' : b.dataset.key + ' ') + (min ? b.dataset.label : '–'); b.setAttribute('aria-label', (min ? 'Show ' : 'Hide ') + b.dataset.label.toLowerCase()); b.setAttribute('aria-expanded', !min); }
 for (const id in FOLD) fold(id, false);
 $('map').onclick = () => bigMap(true); $('bigshut').onclick = () => bigMap(false);
+$('biglist').addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); $('biglist').scrollLeft += e.deltaY; } }, { passive: false }); // a plain mouse wheel also moves the row
 
 // ---------- loop ----------
 let time = 0, chatT = 8, slow = 0, calm = 0, wait = 300, sharp = ratio, frame = 0;
@@ -720,7 +743,7 @@ const start = () => {
   g.on = true; hud(); document.activeElement?.blur(); if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); // without lock, dragging works
 };
 const tear = () => { if (time > 0) return start(); $('ticket').classList.add('torn'); audio.startAudio(); audio.sfx('tear'); setTimeout(() => { start(); $('ticket').classList.remove('torn'); }, 620); };
-const pause = () => { closeChat(); if (!g.on) return; bigMap(false); g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('menu').classList.remove('off'); };
+const pause = () => { closeChat(); if (!g.on) return; g.on = false; bigMap(false); for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('menu').classList.remove('off'); };
 $('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Play';
 $('best').textContent = best ? 'Best score: ' + best : '';
 if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); saved('samosa', '[]'); saved('wear', '{}'); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/12, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
@@ -743,7 +766,7 @@ addEventListener('mousemove', e => {
   if (TOUCH || !g.on || !(locked || e.buttons)) return;
   turnView(-e.movementX * .0023, -e.movementY * .0023);
 });
-addEventListener('keydown', e => { if (!g.on || e.defaultPrevented) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return pause(); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
+addEventListener('keydown', e => { if (!g.on || e.defaultPrevented) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return $('bigmap').hidden ? pause() : bigMap(false); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
 $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
 const RARE = ['KeyJ', 'KeyZ', 'KeyU', 'KeyR', 'KeyF', 'KeyN', 'KeyK', 'KeyP'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
