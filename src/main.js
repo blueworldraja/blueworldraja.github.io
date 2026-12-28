@@ -419,6 +419,7 @@ function stepSnack(dt) {
   if (g.balloons) { bunch.rotation.set(-clamp(me.speed || 0, 0, 6) * .07 + Math.sin(time * 1.7) * .04, 0, Math.cos(time * 1.3) * .05); if (g.water || g.mode === 'ride') { setBalloons(0); toast('Your balloons flew away'); } }
 }
 function press(code) {
+  if (code === 'KeyX') return $('insta').click(); // the mouse is locked while you play, so a key opens it
   if (g.mode === 'game') { if (code === 'KeyE' || code === 'Space') fair.fire(true); if (code === 'KeyL') fair.stop(true); if (!/KeyM|KeyQ|Digit/.test(code)) return; }
   if (code === 'KeyE') { const a = action(); if (a) { audio.sfx('click'); a[1](); } }
   if (code === 'KeyN' && (extras.shopping() || masti.shopping(near))) { keys.KeyN = false; return; }
