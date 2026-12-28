@@ -39,7 +39,7 @@ const resize = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidt
 addEventListener('resize', resize); resize();
 
 { const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
-await loadPeople(k => { $('stub').style.setProperty('--load', k); });
+await loadPeople(k => { $('boot').style.setProperty('--load', k * .85); });
 const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
 const DRINKS = { x: 4.6, z: 33.5 }; // the mango drink table just inside the gate
 { const { x, z } = DRINKS, b = new Batch('wood').box('#fff', 2.6, .08, 1, x, .92, z); for (const X of [-1.2, 1.2]) for (const Z of [-.4, .4]) b.box('#8a6a50', .07, .9, .07, x + X, .45, z + Z); b.use('plain').box('#ffb400', 2.64, .5, .03, x, .7, z + .52).box('#1f8a3b', 2.64, .1, .035, x, .46, z + .52);
@@ -742,7 +742,10 @@ const start = () => {
   if (time === 0) { g.intro = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 5; g.from = { p: camera.position.clone(), q: camera.quaternion.clone() }; later(() => say('intro'), 2.5); toast('The ticket counter is on your left'); }
   g.on = true; hud(); document.activeElement?.blur(); if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); // without lock, dragging works
 };
-const tear = () => { if (time > 0) return start(); $('ticket').classList.add('torn'); audio.startAudio(); audio.sfx('tear'); setTimeout(() => { start(); $('ticket').classList.remove('torn'); }, 620); };
+// Phones play sideways: Android turns by itself in full screen, an iPhone is asked to. Some in-app browsers never turn, so upright stays possible.
+const sideways = async () => { if (!TOUCH || document.body.classList.contains('upright')) return; try { await document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape'); } catch { /* not allowed here: the turn screen asks instead */ } };
+$('wide').onclick = sideways; $('upright').onclick = () => document.body.classList.add('upright'); addEventListener('resize', () => { if (getComputedStyle($('turn')).display !== 'none') pause(); });
+const tear = () => { sideways(); if (time > 0) return start(); $('ticket').classList.add('torn'); audio.startAudio(); audio.sfx('tear'); setTimeout(() => { start(); $('ticket').classList.remove('torn'); }, 620); };
 const pause = () => { closeChat(); if (!g.on) return; g.on = false; bigMap(false); for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('menu').classList.remove('off'); };
 $('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Play';
 $('best').textContent = best ? 'Best score: ' + best : '';
@@ -769,7 +772,7 @@ addEventListener('mousemove', e => {
 addEventListener('keydown', e => { if (!g.on || e.defaultPrevented) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return $('bigmap').hidden ? pause() : bigMap(false); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
 $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
-const RARE = ['KeyJ', 'KeyZ', 'KeyU', 'KeyR', 'KeyF', 'KeyN', 'KeyK', 'KeyP'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
+const RARE = ['KeyJ', 'KeyZ', 'KeyU', 'KeyR', 'KeyF', 'KeyN', 'KeyK', 'KeyP'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +'], ...(g.allKeys ? l.filter(c => RARE.includes(c[0])) : [])]; // a phone shows the main buttons, the rest behind one
 const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.ride.dark ? [] : [['KeyV', 'V', 'Outside view']]), ['KeyC', 'C', 'Close eyes', 1], ['KeyJ', 'J', 'Jump off']]
   : g.mode === 'queue' ? (g.slot > 0 ? [['KeyP', 'P', 'Push ahead']] : [])
   : g.mode === 'game' ? [['KeyE', TOUCH ? '' : 'Click', fair.label()], ['KeyL', 'L', 'Leave']]
@@ -800,3 +803,4 @@ addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.c
 if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyH = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyH = false; }); }
 
 if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { pickLine, floorAt, jets, far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+requestAnimationFrame(() => requestAnimationFrame(() => $('boot').remove())); // the first picture is drawn behind the loading screen
