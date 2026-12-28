@@ -97,23 +97,25 @@ export class Person {
     a.needsUpdate = true; m.geometry.computeVertexNormals();
   }
   detail(near) { this.mesh.geometry = this.model.lods[near ? 0 : 1]; }
+  get voice() { return this.look.voice || this.who; }
   get pos() { return this.root.position; }
   update(dt, time) { this.move(dt, time); this.drape(); }
   move(dt, time) {
-    const b = this.b, k = 1 - Math.exp(-dt * 12), t = time + this.phase;
+    if (dt > 0) { const y = this.root.position.y; this.rise = (y - (this.lastY ?? y)) / dt; this.lastY = y; }
+    const b = this.b, k = 1 - Math.exp(-dt * (this.pose === 'walk' ? Math.max(12, this.speed * 5) : 12)), t = time + this.phase;
     const busy = this.smoking || this.drinkT > 0; // the right hand holds something
     const to = (bone, x, z = 0, own) => { if (busy && !own && (bone === b.armR || bone === b.foreR)) return; bone.rotation.x += (x - bone.rotation.x) * k; bone.rotation.z += (z - bone.rotation.z) * k; };
     const lift = y => { b.hips.position.y += (y * this.tall - b.hips.position.y) * k; };
     let lean = 0;
     if (this.pose === 'walk') {
       const run = Math.min(1, this.speed / 5);
-      this.phase += dt * (3.5 + this.speed * 1.7);
-      const s = Math.sin(this.phase), c = Math.cos(this.phase), a = /suit|kurta/.test(this.look.model) ? .3 : .4 + run * .5, kn = .7 + run;
+      const fast = Math.min(1, Math.max(0, this.speed - 5) / 5); this.phase += dt * (3.5 + Math.min(this.speed, 5) * 1.7 + fast * 4.5);
+      const s = Math.sin(this.phase), c = Math.cos(this.phase), a = /suit|kurta/.test(this.look.model) ? .3 : .4 + run * .35 + fast * .25, kn = .7 + run * .7 + fast * .4;
       to(b.legL, -s * a); to(b.legR, s * a);
       to(b.shinL, kn * .2 + Math.max(0, c) * kn); to(b.shinR, kn * .2 + Math.max(0, -c) * kn);
       to(b.armL, s * a, .08); to(b.armR, -s * a, -.08);
       to(b.foreL, -.25 - run); to(b.foreR, -.25 - run);
-      to(b.spine, .04 + run * .15); to(b.head, 0); lift(.9 + Math.abs(c) * .025);
+      to(b.spine, .04 + run * .13 + fast * .15); to(b.head, -fast * .12); lift(.9 + Math.abs(c) * (.025 + run * .03));
     } else if (this.pose === 'sit' || this.pose === 'scream') {
       const up = this.pose === 'scream';
       to(b.legL, -1.5, .06); to(b.legR, -1.5, -.06); to(b.shinL, 1.45); to(b.shinR, 1.45);
@@ -128,6 +130,9 @@ export class Person {
     } else if (this.pose === 'vomit') {
       to(b.spine, 1.05 + Math.sin(t * 9) * .08); to(b.head, .35); to(b.armL, -.9); to(b.armR, -.9); to(b.foreL, -.7); to(b.foreR, -.7);
       to(b.legL, -.35, .08); to(b.legR, -.35, -.08); to(b.shinL, .6); to(b.shinR, .6); lift(.86);
+    } else if (this.pose === 'wade') { // waist deep: slow heavy steps, arms out on the water
+      this.phase += dt * (1.5 + this.speed * 1.5); const s = Math.sin(this.phase), m = Math.min(1, this.speed);
+      to(b.legL, -s * .4 * m); to(b.legR, s * .4 * m); to(b.shinL, .15 + Math.max(0, Math.cos(this.phase)) * .5 * m); to(b.shinR, .15 + Math.max(0, -Math.cos(this.phase)) * .5 * m); to(b.armL, -.75 + s * .25, .75 + Math.sin(t * 2) * .12); to(b.armR, -.75 - s * .25, -.75 - Math.sin(t * 2) * .12); to(b.foreL, -.35); to(b.foreR, -.35); to(b.spine, .1 + m * .12, s * .06 * m); to(b.head, -.05); lift(.92);
     } else if (this.pose === 'swim') {
       const s = Math.sin(t * 5); lean = 1.35;
       to(b.legL, s * .35); to(b.legR, -s * .35); to(b.shinL, .3); to(b.shinR, .3); to(b.armL, -2.7 + s * .5, .2 - s * .4); to(b.armR, -2.7 + s * .5, -.2 + s * .4); to(b.foreL, -.2); to(b.foreR, -.2); to(b.spine, 0); to(b.head, -.5); lift(.92);
@@ -144,8 +149,10 @@ export class Person {
       const s = Math.sin(t * 15), r = Math.sin(t * 1.7) * .5 + .5; to(b.spine, .1 + r * .45 + s * .05); to(b.head, -.35 + r * .3 + s * .06); to(b.armL, -.55, -.25); to(b.foreL, -1.5, -.3); to(b.armR, -1.35 - s * .05, -.05); to(b.foreR, -.12); to(b.legL, -.15, .08); to(b.legR, -.15, -.08); to(b.shinL, .3); to(b.shinR, .3); lift(.89 + s * .008);
     } else if (this.pose === 'guard') { // fists up
       const s = Math.sin(t * 6) * .05; to(b.armL, -1.05 + s, .1); to(b.armR, -.95 - s, -.1); to(b.foreL, -1.75); to(b.foreR, -1.85); to(b.legL, -.3, .1); to(b.legR, .2, -.1); to(b.shinL, .35); to(b.shinR, .3); to(b.spine, .15); to(b.head, .1); lift(.89);
-    } else if (this.pose === 'jump') { // knees up, arms out
-      to(b.legL, -1.25, .1); to(b.legR, -.75, -.1); to(b.shinL, 1.5); to(b.shinR, 1.35); to(b.armL, -.7, .8); to(b.armR, -.7, -.8); to(b.foreL, -.6); to(b.foreR, -.6); to(b.spine, .2); lift(.98);
+    } else if (this.pose === 'jump') { // one knee drives up, both tuck at the top, legs reach for the ground on the way down
+      const v = this.rise, up = clamp01(v / 4), dn = clamp01(-v / 4), mid = 1 - up - dn;
+      to(b.legL, -1.45 * up - 1.2 * mid - .5 * dn, .06); to(b.legR, .45 * up - .8 * mid - .15 * dn, -.06); to(b.shinL, 1.3 * up + 1.45 * mid + .35 * dn); to(b.shinR, .9 * up + 1.4 * mid + .3 * dn);
+      to(b.armL, .7 * up - .5 * mid - .9 * dn, .25 + .7 * dn); to(b.armR, -2.1 * up - .7 * mid - .9 * dn, -.25 - .7 * dn); to(b.foreL, -1); to(b.foreR, -.7); to(b.spine, .12 + mid * .15); to(b.head, -.1); lift(.95);
     } else if (this.pose === 'duck') { // bent low, still able to creep forward
       const s = Math.sin(t * 7) * Math.min(1, this.speed || 0); to(b.spine, 1.05); to(b.head, -.75); to(b.legL, -1.35 + s * .4, .12); to(b.legR, -1.35 - s * .4, -.12); to(b.shinL, 1.75 - s * .2); to(b.shinR, 1.75 + s * .2); to(b.armL, -.9 - s * .3, .1); to(b.armR, -.9 + s * .3, -.1); to(b.foreL, -.5); to(b.foreR, -.5); lift(.52);
     } else if (this.pose === 'murga') { // the school punishment: bent double, holding the ears, bobbing
@@ -159,13 +166,14 @@ export class Person {
       to(b.armL, this.talk > 0 ? -.8 + Math.sin(t * 7) * .35 : .04, .1); to(b.armR, .04, -.1); to(b.foreL, this.talk > 0 ? -1 : -.15); to(b.foreR, -.15);
       to(b.spine, s * .02, Math.sin(t * .5) * .03); to(b.head, s * .05); lift(.92);
     }
-    if (this.smoking) { const d = clamp01(Math.sin(t * 2.6) * 2); to(b.armR, -.35 - d * .75, -.1 + d * .22, 1); to(b.foreR, -.9 - d * 1.35, d * .25, 1); }
-    if (this.drinkT > 0) { to(b.armR, -1.5, .15, 1); to(b.foreR, -1.75, .2, 1); to(b.head, -.5); }
+    if (this.smoking) { const d = clamp01(Math.sin(t * 2.6) * 2); to(b.armR, -.35 - d * .62, -.1 + d * .2, 1); to(b.foreR, -.9 - d * 1.5, d * .3, 1); }
+    if (this.drinkT > 0) { to(b.armR, -1.02, .12, 1); to(b.foreR, -2.4, .3, 1); to(b.head, -.42); }
     if ((this.bandT -= dt) > 0) { b.armL.rotation.set(-1.25, 0, -.12); b.foreL.rotation.set(-.35, 0, 0); } // hand out for the wristband
     if ((this.aimT -= dt) > 0) { b.armR.rotation.set(-1.3, 0, -.1); b.foreR.rotation.set(-.2, 0, 0); } // spraying colour
     if (this.strikeT > 0) { // slap, punch or kick: wind up, then snap through
       const q = 1 - (this.strikeT -= dt) / .42, w = q < .35 ? q / .35 : 0, h = q < .35 ? 0 : 1 - Math.max(0, q - .6) / .4, set = (o, x, y, z) => { o.rotation.set(x, y, z); };
-      if (this.strike === 'kick') { set(b.legR, .7 * w - 1.55 * h, 0, 0); set(b.shinR, 1.3 * w + .1 * h, 0, 0); b.spine.rotation.x = -.35 * h; set(b.armL, -.6 * h, 0, .8 * h); set(b.armR, .5 * h, 0, -.6 * h); }
+      const e = Math.min(1, w + h) * (this.strike === 'kick' ? 0 : 1); if (e) { const mixTo = (o, v) => { o.rotation.x += (v - o.rotation.x) * e; }; mixTo(b.legL, -.62 * Math.max(h, w * .4)); mixTo(b.shinL, .5 * h); mixTo(b.legR, .42 * h + .1 * w); mixTo(b.shinR, .28); mixTo(b.armL, -.75); mixTo(b.foreL, -1.7); b.hips.position.y -= .035 * e; } // step into it, other hand up
+      if (this.strike === 'kick') { set(b.legR, .7 * w - 1.55 * h, 0, 0); set(b.shinR, 1.3 * w + .1 * h, 0, 0); b.spine.rotation.x = -.35 * h; b.legL.rotation.x = .12 * h; b.shinL.rotation.x = .22 * h; set(b.armL, -.6 * h, 0, .8 * h); set(b.armR, .5 * h, 0, -.6 * h); }
       else if (this.strike === 'slap') { set(b.armR, -1.35, 0, -1.3 * w + .75 * h); set(b.foreR, -.35 * w - .1, 0, 0); b.spine.rotation.y = -.5 * w + .6 * h; }
       else { set(b.armR, .6 * w - 1.6 * h, 0, 0); set(b.foreR, -2 * w - .05 * h, 0, 0); b.spine.rotation.y = -.35 * w + .45 * h; b.spine.rotation.x = .2 * h; }
       if (this.strikeT <= 0) b.spine.rotation.y = 0;
@@ -187,4 +195,4 @@ const man = (label, model, skin = 0) => ({ label, model, skin, pal: 1 }), woman 
 export const HEROES = [man('Red shirt', 'player'), man('Young man 1', 'ladka1', 1), man('Young man 2', 'ladka1'), man('Hoodie 1', 'ladka2'), man('Hoodie 2', 'ladka2', 1), man('Office shirt', 'clerk'), man('Uncle 1', 'uncle'), man('Uncle 2', 'uncle', 1),
   woman('Young woman 1', 'didi1'), woman('Young woman 2', 'didi1', 1), woman('Young woman 3', 'didi2')];
 const c = (kind, model, skins, extra) => Array.from({ length: skins }, (_, skin) => ({ kind, model, skin, ...extra }));
-export const CROWD = [...c('ladka', 'ladka1', 2), ...c('aunty', 'suit', 3), ...c('uncle', 'uncle', 2, { wide: 1.08 }), ...c('ladka', 'ladka2', 2), ...c('uncle', 'kurta', 3), ...c('aunty', 'didi1', 2), ...c('aunty', 'didi2', 1), ...c('ladka', 'clerk', 1)];
+export const CROWD = [...c('ladka', 'ladka1', 2), ...c('aunty', 'suit', 3), ...c('uncle', 'uncle', 2, { wide: 1.08 }), ...c('ladka', 'ladka2', 2), ...c('uncle', 'kurta', 3), ...c('aunty', 'didi1', 2, { voice: 'ladki' }), ...c('aunty', 'didi2', 1, { voice: 'ladki' }), ...c('ladka', 'clerk', 1)];

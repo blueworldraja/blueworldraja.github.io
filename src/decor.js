@@ -1,6 +1,6 @@
 // Fills the empty ground once everything else stands: planters with trees, flower beds, clipped bushes, statues, and carts that sell snacks.
 import * as THREE from 'three';
-import { Batch, PATHS, addTree, addPalm, sign, BENCHES } from './world.js';
+import { Batch, PATHS, addTree, addPalm, bloom, sign, BENCHES } from './world.js';
 import { YARDS } from './rides.js';
 import { ZONES, LAND, RACKS } from './more.js';
 import { blocked, circle, box } from './collide.js';
@@ -18,10 +18,10 @@ export function buildDecor(scene, rides) {
   const doors = [...rides, ...ZONES].map(r => r.door), sights = [...LAND, ...RACKS];
   const free = (x, z, r) => !blocked(x, z, r + 1.35) && Math.hypot(x, z - 14) > 15 && !PATHS.some(([a, b, c, d]) => x > a - r - .5 && x < c + r + .5 && z > b - r - .5 && z < d + r + .5) && !YARDS.some(([a, b, c, d]) => x > a - 1.5 - r && x < c + 1.5 + r && z > b - 1.5 - r && z < d + 2 + r)
     && !doors.some(d => Math.abs(x - d.x) < 4 + r && z - d.z > -4 - r && z - d.z < 8 + r) && !sights.some(s => Math.hypot(s.x - x, s.z - z) < 4.5 + r) && !BENCHES.some(s => Math.hypot(s[0] - x, s[1] - z) < 2.5 + r) && !(x > -126 && x < -94 && z > -111 && z < -82);
-  const flower = (b, x, y, z) => { b.use('leaf').add(new THREE.PlaneGeometry(.55, .45).rotateY(rnd() * 3), '#e9ffd0', x, y + .16, z); b.use('plain').add(new THREE.IcosahedronGeometry(.085, 0), pick(FLOWERS), x, y + .4 + rnd() * .1, z); };
+  const flower = (b, x, y, z) => { b.use('leaf').add(new THREE.PlaneGeometry(.55, .45).rotateY(rnd() * 3), '#e9ffd0', x, y + .16, z); const c = pick(FLOWERS); for (let k = 0; k < 3; k++) bloom(b, c, x + rnd() * .3 - .15, y + .26 + rnd() * .16, z + rnd() * .3 - .15); };
   const make = {
     tree(b, x, z) { circle(x, z, 1.35, .6); b.use('stone').cyl('#efe2cd', 1.3, 1.38, .5, x, .25, z, 22).use('path').add(new THREE.TorusGeometry(1.24, .11, 6, 26).rotateX(Math.PI / 2), '#fff', x, .52, z).use('grass').cyl('#cfe8a0', 1.16, 1.16, .06, x, .5, z, 20); (rnd() > .25 ? addTree : addPalm)(b, x, z, .85 + rnd() * .45); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; flower(b, x + Math.cos(a) * .92, .52, z + Math.sin(a) * .92); } },
-    bed(b, x, z) { const w = 1.7, d = .8; box(x - w, z - d, x + w, z + d, .5); b.use('path').box('#f4ead8', w * 2, .34, d * 2, x, .17, z).use('grass').box('#cfe8a0', w * 2 - .3, .06, d * 2 - .3, x, .35, z); const c = [pick(FLOWERS), pick(FLOWERS)]; for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) { const X = x - 1.36 + i * .34, Z = z - .48 + k * .32; b.use('plain').add(new THREE.IcosahedronGeometry(.1, 0), c[(k > 0 && k < 3) ? 0 : 1], X + rnd() * .08, .6 + rnd() * .08, Z); if ((i + k) % 2) b.use('leaf').add(new THREE.PlaneGeometry(.45, .38).rotateY(rnd() * 3), '#e9ffd0', X, .5, Z); } },
+    bed(b, x, z) { const w = 1.7, d = .8; box(x - w, z - d, x + w, z + d, .5); b.use('path').box('#f4ead8', w * 2, .34, d * 2, x, .17, z).use('grass').box('#cfe8a0', w * 2 - .3, .06, d * 2 - .3, x, .35, z); const c = [pick(FLOWERS), pick(FLOWERS)]; for (let i = 0; i < 9; i++) for (let k = 0; k < 4; k++) { const X = x - 1.36 + i * .34, Z = z - .48 + k * .32; for (let q = 0; q < 2; q++) bloom(b, c[(k > 0 && k < 3) ? 0 : 1], X + rnd() * .24, .56 + rnd() * .14, Z + rnd() * .2 - .1); if ((i + k) % 2) b.use('leaf').add(new THREE.PlaneGeometry(.45, .38).rotateY(rnd() * 3), '#e9ffd0', X, .5, Z); } },
     bush(b, x, z) { circle(x, z, .62, 1.6); b.use('stone').cyl('#e2d3bb', .5, .4, .5, x, .25, z, 16).use('hedge'); if (rnd() > .5) for (const [r, y] of [[.6, .95], [.42, 1.75], [.26, 2.3]]) b.add(new THREE.SphereGeometry(r, 14, 10), '#e4ffd0', x, y, z); else b.add(new THREE.ConeGeometry(.62, 2.1, 14), '#e4ffd0', x, 1.55, z).use('metal').add(new THREE.SphereGeometry(.1, 8, 6), '#f2c230', x, 2.66, z); },
     cart(b, x, z) {
       const k = KINDS[CARTS.length % KINDS.length]; CARTS.push({ x, z, ...k }); box(x - 1, z - .6, x + 1, z + .6, 1.2); circle(x + .45, z - 1.15, .3, 1.8);

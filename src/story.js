@@ -54,7 +54,7 @@ export function startStory({ g, me, friends, crowd, scene, spots, say, toast, sc
       if ((saveT -= dt) < 0) { saveT = 4; save(); } if (s.rest > 0 && !s.m && (s.rest -= dt) <= 0) hud(); const q = step(), to = target(), spot = to && !to.hint;
       if (q && /murga|dead/.test(g.mode) || q && !$('caught').hidden) return fail(g.mode === 'dead' ? 'You are out' : 'You got caught');
       if (q?.secs) { s.left -= dt; if (Math.ceil(s.left) !== s.old) { s.old = Math.ceil(s.left); hud(); if (s.old <= 5 && s.old > 0) audio.sfx('click'); } if (s.left <= 0) return fail('Too late'); }
-      light.visible = beam.visible = !!spot && g.mode !== 'ride'; if (spot) { const r = to.r, P = me.pos; light.position.set(to.x, .8, to.z); light.scale.set(r * (1 + Math.sin(time * 3) * .04), 1.7, r * (1 + Math.sin(time * 3) * .04)); beam.position.set(to.x, 13, to.z); beam.visible = Math.hypot(P.x - to.x, P.z - to.z) > 12;
+      light.visible = beam.visible = !!spot && g.mode !== 'ride'; if (spot) { const r = to.r, P = me.pos; light.material.opacity = Math.min(1, .12 + Math.max(0, Math.hypot(to.x - P.x, to.z - P.z) - r) / 6); light.position.set(to.x, .8, to.z); light.scale.set(r * (1 + Math.sin(time * 3) * .04), 1.7, r * (1 + Math.sin(time * 3) * .04)); beam.position.set(to.x, 13, to.z); beam.visible = Math.hypot(P.x - to.x, P.z - to.z) > 12;
         if (q && Math.hypot(P.x - to.x, P.z - to.z) < r && (q.cart ? g.mode === 'drive' : /walk|drive/.test(g.mode))) return next(); }
       if (q?.test?.(g)) next();
     },

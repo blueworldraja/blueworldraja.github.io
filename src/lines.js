@@ -1,3 +1,4 @@
+import { MORE } from './lines2.js';
 // who: golu (darpok), pintu (phenku), lala (kanjoos), bablu (ladaku); others are strangers. spice 1 = halki gaali, spice 2 = bhaari gaali (only in Adult 18+ mode).
 const L = (who, hi, ro, spice = 0) => ({ who, hi, ro, spice });
 export const LINES = {
@@ -263,5 +264,6 @@ export const LINES = {
     L('pintu', 'डिस्काउंट नहीं, ससुराल वाला रेट लगाओ!', 'Discount nahin, sasural wala rate lagao!')],
   bear: [L('pintu', 'भालू हमसे अच्छा नाच रहा है बे!', 'Bhaalu humse achha naach raha hai be!'), L('bablu', 'हिला दे भालू! पूरा पार्क हिला दे!', 'Hila de bhaalu! Poora park hila de!')],
 };
+for (const [k, who, hi, ro] of MORE) (LINES[k] ??= []).push(L(who, hi, ro));
 // Each line's recording is assets/voice/<id>.mp3, made by tools/voices.py.
 for (const [k, list] of Object.entries(LINES)) list.forEach((l, i) => { l.id = `${k}_${i}`; });

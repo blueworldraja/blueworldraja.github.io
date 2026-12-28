@@ -87,7 +87,8 @@ export function startMasti(c) {
   function spitOn(p, a, red) {
     me.yaw = a; me.root.rotation.y = a; fly = { t: 0, x: me.pos.x, z: me.pos.z, a, d: p.pos.distanceTo(me.pos), on: p, red }; spat.visible = true; me.spitT = .4; audio.sfx('spit'); if (red) event('spit'); crime(2, 'You spat on someone.');
   }
-  function drink() { if (!g.bag.bottle) return; g.bag.bottle--; me.drinkT = 1.6; g.m.dizzy = Math.min(78, g.m.dizzy + 48); g.m.fear = 0; audio.sfx('gulp'); crime(1.8, 'You were drinking in the park.'); score(15, 'Down in one gulp'); say('drink'); hud(); }
+  const flask = new THREE.Group(); { const m = (r0, r1, h, y, col) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 12), new THREE.MeshStandardMaterial({ color: col, roughness: .15, transparent: true, opacity: .92 })); o.position.y = y; flask.add(o); }; m(.034, .036, .13, 0, '#6b3a12'); m(.014, .034, .04, .085, '#6b3a12'); m(.0135, .0135, .035, .12, '#6b3a12'); m(.0375, .0375, .06, -.005, '#f0dfae'); }
+  function drink() { if (!g.bag.bottle) return; g.bag.bottle--; me.b.foreR.add(flask); flask.position.set(0, -.29, .045); flask.rotation.x = Math.PI / 2; later(() => flask.removeFromParent(), 1.7); me.drinkT = 1.6; g.m.dizzy = Math.min(78, g.m.dizzy + 48); g.m.fear = 0; audio.sfx('gulp'); crime(1.8, 'You were drinking in the park.'); score(15, 'Down in one gulp'); say('drink'); hud(); }
   function stepStuff(dt) {
     if (g.smoke > 0) {
       g.m.fear = Math.max(0, g.m.fear - 4 * dt); g.m.dizzy = Math.min(70, g.m.dizzy + 2.2 * dt); if (g.mode !== 'hide') crime(.35, 'You were smoking in the park.');
@@ -98,7 +99,7 @@ export function startMasti(c) {
     for (const s of puffs) { s.life += dt; const k = s.life / 2.2; s.visible = k > 0 && k < 1; if (!s.visible) continue; s.position.x += s.v[0] * dt; s.position.y += s.v[1] * dt; s.position.z += s.v[2] * dt; s.v[0] *= 1 - dt; s.v[2] *= 1 - dt; s.scale.setScalar(.12 + k * .65); s.material.opacity = .55 * (1 - k); }
     if (fly) {
       fly.t += dt * 2.2; const k = Math.min(1, fly.t), x = fly.x + Math.sin(fly.a) * (.15 + (fly.d - .15) * k), z = fly.z + Math.cos(fly.a) * (.15 + (fly.d - .15) * k); spat.position.set(x, 1.55 + .5 * k - 2 * k * k + (fly.on ? k * 1.4 : fly.bin ? k * .9 : 0), z); spat.rotation.y = fly.a;
-      if (k === 1) { spat.visible = false; if (fly.on) { const p = fly.on; p.reel = .5; p.goal = null; audio.sfx('wade'); score(10, 'Thoo!'); say('spat_on', p.who); heat(.4); if (staff.includes(p)) chase(p); else anger(p); } else if (fly.bin) score(20, 'Right in the bin'); else { const m = new THREE.Mesh(stainShape, fly.red ? stainMat : wet); if (!fly.red) m.scale.setScalar(.45); m.rotation.set(-Math.PI / 2, 0, fly.a); m.position.set(x, .05 + stains.length * .001, z); scene.add(m); stains.push(m); if (stains.length > 14) scene.remove(stains.shift()); score(5, 'Splat'); if (fly.red && Math.random() < .7) say('spit'); } fly = null; }
+      if (k === 1) { spat.visible = false; if (fly.on) { const p = fly.on; p.reel = .5; p.goal = null; audio.sfx('wade'); score(10, 'Thoo!'); say('spat_on', p.voice); heat(.4); if (staff.includes(p)) chase(p); else anger(p); } else if (fly.bin) score(20, 'Right in the bin'); else { const m = new THREE.Mesh(stainShape, fly.red ? stainMat : wet); if (!fly.red) m.scale.setScalar(.45); m.rotation.set(-Math.PI / 2, 0, fly.a); m.position.set(x, .05 + stains.length * .001, z); scene.add(m); stains.push(m); if (stains.length > 14) scene.remove(stains.shift()); score(5, 'Splat'); if (fly.red && Math.random() < .7) say('spit'); } fly = null; }
     }
   }
 
@@ -138,7 +139,7 @@ export function startMasti(c) {
         else if ((g.mode === 'walk' && d < (p.ride ? 1.7 : 1.05) || g.mode === 'drive' && d < 2.3 && Math.abs(g.cart.v) < 2) && !g.water && Math.abs(me.pos.y - p.pos.y) < 1.4) { caught(p); }
         else {
           if ((k.think -= dt) < 0) { k.think = .25; k.go = clearPath(p.pos, me.pos, .3) ? null : [...trail].reverse().find(t => clearPath(p.pos, t, .3)) || k.aim; }
-          const to = outside() ? k.go || me.pos : k.aim, x = p.pos.x, z = p.pos.z; if (to && d > .9) walkTo(p, to, p.ride ? 8.2 : 5.3 + stars5() * .15, dt); else p.pose = 'idle';
+          const to = outside() ? k.go || me.pos : k.aim, x = p.pos.x, z = p.pos.z; if (to && d > .9) walkTo(p, to, p.ride ? 9 : 6.2 + stars5() * .25, dt); else p.pose = 'idle';
           if (floorAt(p.pos.x, p.pos.z, p.pos.y) < -.25) { p.pos.x = x; p.pos.z = z; p.pose = 'idle'; } // staff stay out of the pools
         }
       } else if (stars5() && sees(p, 18, true)) { chase(p); audio.sfx('whistle');
@@ -157,27 +158,29 @@ export function startMasti(c) {
   const ahead = p => Math.cos(Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z) - me.yaw) > .3, rival = (r, ok = () => true) => fighters().filter(p => p.pos.distanceTo(me.pos) < r && ok(p)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0];
   const swing = (p, kind) => { p.strike = kind; p.strikeT = .42; audio.sfx('whoosh'); }, shove = (p, from, d) => { const a = Math.atan2(p.pos.x - from.pos.x, p.pos.z - from.pos.z); p.pos.x += Math.sin(a) * d; p.pos.z += Math.cos(a) * d; settle(p, .35); };
   const stars = p => puff(4, p.pos.x, p.pos.y + 1.7, p.pos.z);
-  function anger(p) { if (friends.includes(p) && Math.random() > .5) return; if (!foes.has(p)) later(() => say('fight', p.who), 1); foes.add(p); p.fight = true; p.foeT = 9; p.cd = .8; }
+  function anger(p) { if (friends.includes(p) && Math.random() > .5) return; if (!foes.has(p)) later(() => say('fight', p.voice), 1); foes.add(p); p.fight = true; p.foeT = 9; p.cd = .8; }
   function panic(at, r) { for (const p of crowd) if (p !== at && !p.home && !p.fight && !p.thief && !p.held && !(p.stun > 0) && p.pos.distanceTo(at.pos) < r) { if (p.who === 'ladka') { p.goal = null; p.wait = 4; p.lookAt = at; p.laugh = 3; continue; } const a = Math.atan2(p.pos.x - at.pos.x, p.pos.z - at.pos.z); for (const o of [0, .6, -.6, 1.2, -1.2]) { const t = { x: p.pos.x + Math.sin(a + o) * 9, z: p.pos.z + Math.cos(a + o) * 9 }; if (clearPath(p.pos, t)) { p.goal = t; p.left = 4; p.panic = 4; break; } } } }
   let hitT = 0, bruises = 0, bruiseT = 0; const foes = new Set();
+  let lunge = null; // a hit starts with a step in, so the hand really arrives
   function strike(kind) {
     if (time < hitT || g.hop || g.carry || g.down > 0 || g.sick > 0) return; hitT = time + .5; const p = rival(2.1); swing(me, kind); const pal = [...pals.values()].find(q => !q.look.woman && q.root.parent === scene && q.pos.distanceTo(me.pos) < 2.1 && ahead(q));
     if (pal && !(p && p.pos.distanceTo(me.pos) < pal.pos.distanceTo(me.pos))) { me.yaw = Math.atan2(pal.pos.x - me.pos.x, pal.pos.z - me.pos.z); me.root.rotation.y = me.yaw; g.face = .45; c.netHit(pal.net.i, kind); return later(() => { audio.sfx(kind); pal.reel = .55; stars(pal); g.shake = .15; }, .17); }
     c.netHit('', kind);
     if (!p) { later(() => { audio.sfx('cricket'); say('miss'); }, .5); return; }
-    me.yaw = Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z); me.root.rotation.y = me.yaw; g.face = .45;
+    me.yaw = Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z); me.root.rotation.y = me.yaw; g.face = .45; lunge = { p, t: .16 };
     later(() => { if (g.mode === 'walk' && p.pos.distanceTo(me.pos) <= 2.4) land(p, kind); }, .17);
   }
   function land(p, kind) {
       audio.sfx(kind === 'chappal' ? 'slap' : kind); panic(p, 7); p.reel = .55; p.reelSide = Math.random() < .5 ? 1 : -1; p.goal = null; stars(p); shove(p, me, kind === 'kick' ? .8 : .35); g.shake = kind === 'slap' ? .12 : .2;
       if (!(p.hurtT > time)) p.hp = 3; p.hurtT = time + 12; p.hp -= kind === 'kick' ? 1.5 : 1; crime(2.6, 'You were fighting.'); heat(staff.includes(p) ? 1 : friends.includes(p) ? .12 : .34);
       if (p.hp <= 0) { foes.delete(p); p.fight = false; p.stun = 3.5; p.goal = null; if (p.chase) calm(p); if (!friends.includes(p)) heat(.7); audio.sfx('boom'); laughAt(p, 9, 3); later(() => say('ko', null, true), .5); score(35, 'Knocked out'); event('ko'); if (staff.includes(p)) { g.why = 'You hit a guard!'; for (const q of staff) if (q !== p && q.pos.distanceTo(p.pos) < 40) chase(q); } return; }
-      score(5, { slap: 'Chataak!', punch: 'Dhishoom!', kick: 'Dhadaam!', chappal: 'Chappal lagi!' }[kind]); say('hurt', p.who); if (staff.includes(p)) { g.why = 'You hit a guard!'; chase(p); } else anger(p);
+      score(5, { slap: 'Chataak!', punch: 'Dhishoom!', kick: 'Dhadaam!', chappal: 'Chappal lagi!' }[kind]); say('hurt', p.voice); if (Math.random() < .35) say('me_hit'); if (staff.includes(p)) { g.why = 'You hit a guard!'; chase(p); } else anger(p);
   }
   // The chappal: flies at the man in front of you, up to 14 m away, and you have a new one a moment later.
   const shoe = new Batch('plain').box('#1c5fc0', .1, .025, .27, 0, 0, 0).beam('#f4f4f4', [-.045, .015, .02], [0, .05, .08], .01).beam('#f4f4f4', [.045, .015, .02], [0, .05, .08], .01).mesh(); shoe.scale.setScalar(1.4); shoe.visible = false; scene.add(shoe); let shot = null, shoeT = 0;
   function throwShoe() {
-    if (time < shoeT || g.hop || g.carry || g.down > 0 || g.sick > 0 || g.water) return; shoeT = time + 1.5; const a = g.yaw + Math.PI, off = q => 1 - Math.cos(Math.atan2(q.pos.x - me.pos.x, q.pos.z - me.pos.z) - a), p = fighters().filter(q => q.pos.distanceTo(me.pos) < 14 && off(q) < .12 && line(q)).sort((m, n) => off(m) * 60 + m.pos.distanceTo(me.pos) * .2 - off(n) * 60 - n.pos.distanceTo(me.pos) * .2)[0]; // whoever you look at me.yaw = p ? Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z) : a; me.root.rotation.y = me.yaw; g.face = .45; swing(me, 'slap');
+    if (time < shoeT || g.hop || g.carry || g.down > 0 || g.sick > 0 || g.water) return; shoeT = time + 1.5; const a = g.yaw + Math.PI, off = q => 1 - Math.cos(Math.atan2(q.pos.x - me.pos.x, q.pos.z - me.pos.z) - a), p = fighters().filter(q => q.pos.distanceTo(me.pos) < 14 && off(q) < .12 && line(q)).sort((m, n) => off(m) * 60 + m.pos.distanceTo(me.pos) * .2 - off(n) * 60 - n.pos.distanceTo(me.pos) * .2)[0]; // whoever you look at
+    me.yaw = p ? Math.atan2(p.pos.x - me.pos.x, p.pos.z - me.pos.z) : a; me.root.rotation.y = me.yaw; g.face = .45; swing(me, 'slap');
     shot = { p, t: 0, x: me.pos.x, y: me.pos.y + 1.45, z: me.pos.z, vx: Math.sin(me.yaw) * 15, vz: Math.cos(me.yaw) * 15, vy: 1.2 }; shoe.visible = true;
   }
   function stepShoe(dt) {
@@ -186,10 +189,11 @@ export function startMasti(c) {
     shoe.position.set(s.x, s.y, s.z); if (!s.down) shoe.rotation.set(s.t * 17, me.yaw, 0);
   }
   function stepFight(dt) {
+    if (lunge) { const p = lunge.p, x = p.pos.x - me.pos.x, z = p.pos.z - me.pos.z, d = Math.hypot(x, z), k = Math.max(0, d - .92) * Math.min(1, dt / Math.max(.01, lunge.t)); if (d > .1) { me.pos.x += x / d * k; me.pos.z += z / d * k; settle(me, .35); } if ((lunge.t -= dt) <= 0) lunge = null; }
     if (g.face > 0) g.face -= dt; if (time > bruiseT) bruises = 0;
     for (const p of foes) {
       const d = p.pos.distanceTo(me.pos); p.foeT -= dt; if (p.foeT <= 0 || d > 14 || p.scene || p.held || p.stun > 0 || g.mode !== 'walk' || g.water) { foes.delete(p); p.fight = false; p.wait = 1; continue; }
-      if (p.reel > 0) { p.pose = 'idle'; continue; } if (d > 1.25) { walkTo(p, me.pos, 3.4, dt); continue; }
+      if (p.reel > 0) { p.pose = 'idle'; continue; } if (d > 1.05) { walkTo(p, me.pos, 4.2, dt); continue; }
       p.pose = 'guard'; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), dt, 9); if ((p.cd -= dt) > 0 || g.down > 0) continue; p.cd = 1.1 + Math.random() * .7; const kind = ['slap', 'punch', 'punch', 'kick'][Math.random() * 4 | 0]; swing(p, kind);
       later(() => { if (g.mode !== 'walk' || g.down > 0 || p.stun > 0 || p.pos.distanceTo(me.pos) > 1.7) return; if (me.duck || g.hop) return score(10, 'Dodged'); audio.sfx(kind); me.reel = .45; stars(me); shove(me, p, .3); g.shake = .3; g.m.dizzy = Math.min(90, g.m.dizzy + 6); bruiseT = time + 9; if (++bruises >= 4) { bruises = 0; g.down = 2.6; audio.sfx('fail'); score(-15, 'You lost the fight'); say('lost_fight', null, true); laughAt(me, 10, 4); for (const q of foes) q.fight = false; foes.clear(); } }, .17);
     }
