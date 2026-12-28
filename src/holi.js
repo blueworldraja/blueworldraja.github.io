@@ -23,7 +23,7 @@ export function buildHoli(scene, at, { g, me, keys, hold, crowd, friends, staff,
     action() { if (Math.hypot(me.pos.x - at.x, me.pos.z - at.z) > 2 || me.pos.y > 1) return null; return g.item === HOLD ? ['Put the pichkari back', () => hold(null)] : ['Take a pichkari', () => { hold(HOLD); audio.sfx('wade'); toast('Hold to spray colour'); }]; },
     step(dt) {
       const have = g.item === HOLD; if (have && gun.parent !== me.b.foreR) me.b.foreR.add(gun); gun.visible = have && g.mode === 'walk';
-      if (have && keys.KeyG && g.mode === 'walk' && !g.water) {
+      if (have && keys.KeyH && g.mode === 'walk' && !g.water) {
         me.yaw = g.yaw + Math.PI; me.root.rotation.y = me.yaw; me.aimT = .2; if ((sound -= dt) < 0) { sound = .32; col = (col + 1) % 6; audio.sfx('wade'); }
         for (next += dt * 55; next > 1; next--) { const a = me.yaw + (Math.random() - .5) * .16, v = 8 + Math.random() * 1.6; me.root.updateWorldMatrix(true, false); H.set(-.2, 1.32, .55).applyMatrix4(me.root.matrixWorld); D[k] = { x: H.x, y: H.y, z: H.z, vx: Math.sin(a) * v, vy: 1.3 + Math.random() * .7, vz: Math.cos(a) * v, c: COLOURS[col] }; drops.setColorAt(k, C.set(COLOURS[col])); k = (k + 1) % N; } drops.instanceColor.needsUpdate = true;
       }

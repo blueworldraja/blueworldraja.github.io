@@ -1,7 +1,8 @@
 // who: golu (darpok), pintu (phenku), lala (kanjoos), bablu (ladaku); others are strangers. spice 1 = halki gaali.
 const L = (who, hi, ro, spice = 0) => ({ who, hi, ro, spice });
 export const LINES = {
-  intro: [L('pintu', 'आ गए भइया ब्लू वर्ल्ड! आज पूरा जलवा बिखेरेंगे!', 'Aa gaye bhaiya Blue World! Aaj poora jalwa bikherenge!')],
+  intro: [L('pintu', 'आ गए भइया ब्लू वर्ल्ड! आज पूरा जलवा बिखेरेंगे!', 'Aa gaye bhaiya Blue World! Aaj poora jalwa bikherenge!'),
+    L('bablu', 'रास्ता दो बे! ब्लू वर्ल्ड का राजा आ रहा है!', 'Raasta do be! Blue World ka Raja aa raha hai!')],
   line_join: [
     L('lala', 'छह सौ रुपइया? इत्ते में तो महीना भर समोसा खा लें!', 'Chhe sau rupaiya? Itte mein to mahina bhar samosa kha lein!'),
     L('bablu', 'लाइन बहुत लम्बी है बे, घुस जाओ आगे।', 'Line bahut lambi hai be, ghus jao aage.')],
@@ -46,13 +47,15 @@ export const LINES = {
     L('bablu', 'किस साले ने बोला था इसमें बैठने को!', 'Kis saale ne bola tha isme baithne ko!', 1)],
   after_ok: [
     L('pintu', 'बस? इत्ता ही था? हम तो सो गए थे।', 'Bas? Itta hi tha? Hum to so gaye the.'),
-    L('lala', 'पैसा वसूल! चलो फिर से बैठते हैं।', 'Paisa vasool! Chalo phir se baithte hain.')],
+    L('lala', 'पैसा वसूल! चलो फिर से बैठते हैं।', 'Paisa vasool! Chalo phir se baithte hain.'),
+    L('pintu', 'ये झूला था? इससे ज्यादा तो हमारा टेम्पो हिलता है!', 'Ye jhoola tha? Isse zyada to hamara tempo hilta hai!')],
   after_dizzy: [
     L('golu', 'जमीन घूम रही है कि हम घूम रहे हैं?', 'Zameen ghoom rahi hai ki hum ghoom rahe hain?'),
     L('bablu', 'सीधा चल बे, दारू पी है का?', 'Seedha chal be, daaru pee hai ka?')],
   fall: [
     L('lala', 'अरे गिर गए! मोबाइल तो नहीं टूटा?', 'Arre gir gaye! Mobile to nahin toota?'),
-    L('ladka', 'भइया जमीन पसंद आ गई का?', 'Bhaiya zameen pasand aa gayi ka?')],
+    L('ladka', 'भइया जमीन पसंद आ गई का?', 'Bhaiya zameen pasand aa gayi ka?'),
+    L('pintu', 'गिरे नहीं हैं, जमीन को गले लगाया है!', 'Gire nahin hain, zameen ko gale lagaya hai!')],
   vomit: [
     L('aunty', 'छी छी छी! अभी तो पोंछा लगा था यहाँ!', 'Chhi chhi chhi! Abhi to ponchha laga tha yahan!'),
     L('bablu', 'निकाल दे भाई, पूरा नाश्ता निकाल दे।', 'Nikaal de bhai, poora naashta nikaal de.'),
@@ -81,8 +84,11 @@ export const LINES = {
     L('aunty', 'धक्का काहे मार रहे हो?', 'Dhakka kaahe maar rahe ho?')],
   dance: [
     L('bablu', 'हाँ भाई हाँ! नागिन बन जाओ!', 'Haan bhai haan! Naagin ban jao!'),
-    L('aunty', 'देखो जी, शादी में ऐसे ही नचवाएँगे इसको।', 'Dekho ji, shaadi mein aise hi nachvayenge isko.')],
-  win: [L('pintu', 'तीनों झूले फतह! जाओ, आज से ये पार्क तुम्हारा!', 'Teenon jhoole fatah! Jao, aaj se ye park tumhara!')],
+    L('aunty', 'देखो जी, शादी में ऐसे ही नचवाएँगे इसको।', 'Dekho ji, shaadi mein aise hi nachvayenge isko.'),
+    L('golu', 'ऐसे नाचो जैसे बिल कोई और भरेगा!', 'Aise naacho jaise bill koi aur bharega!'),
+    L('ladka', 'बारात किधर है भाई? हम बिना कार्ड के आ गए!', 'Baraat kidhar hai bhai? Hum bina card ke aa gaye!')],
+  win: [L('pintu', 'तीनों झूले फतह! जाओ, आज से ये पार्क तुम्हारा!', 'Teenon jhoole fatah! Jao, aaj se ye park tumhara!'),
+    L('lala', 'इतना मजा आया कि पैसा भी याद नहीं आया!', 'Itna maza aaya ki paisa bhi yaad nahin aaya!')],
   // people nearby talking among themselves
   chatter: [
     L('uncle', 'जादा बकैती मत करो, चुपचाप झूला देखो।', 'Jaada bakaiti mat karo, chupchaap jhoola dekho.'),
@@ -97,7 +103,12 @@ export const LINES = {
     L('aunty', 'ये झूला है कि चक्की? आदमी पिस के निकल रहा है।', 'Ye jhoola hai ki chakki? Aadmi pis ke nikal raha hai.'),
     L('uncle', 'काहे लभेड़ फैला रहे हो बे? शांति रखो।', 'Kaahe labhed phaila rahe ho be? Shanti rakho.'),
     L('ladka', 'अबे चिरकुट, फोटो खींच, बाल देख मत!', 'Abe chirkut, photo kheench, baal dekh mat!', 1),
-  L('ladka', 'भाई पाँच हजार फॉलोवर हैं, लाइक सिर्फ मम्मी करती हैं।', 'Bhai paanch hazaar follower hain, like sirf mummy karti hain.'), L('ladka', 'जिंदगी लोडिंग पे अटकी है, और डेटा खत्म!', 'Zindagi loading pe atki hai, aur data khatam!'), L('uncle', 'रील छोड़ो बेटा, रियल में नौकरी ढूँढो!', 'Reel chhodo beta, real mein naukri dhoondho!'), L('uncle', 'हमारे टाइम में वायरल मतलब बुखार होता था!', 'Hamare time mein viral matlab bukhaar hota tha!'), L('aunty', 'शर्मा जी का लड़का भी आया है, देखो वो रो नहीं रहा!', 'Sharma ji ka ladka bhi aaya hai, dekho wo ro nahin raha!'), L('aunty', 'पहले फोटो, फिर खाना, फिर झगड़ा!', 'Pehle photo, phir khaana, phir jhagda!')],
+  L('ladka', 'भाई पाँच हजार फॉलोवर हैं, लाइक सिर्फ मम्मी करती हैं।', 'Bhai paanch hazaar follower hain, like sirf mummy karti hain.'), L('ladka', 'जिंदगी लोडिंग पे अटकी है, और डेटा खत्म!', 'Zindagi loading pe atki hai, aur data khatam!'), L('uncle', 'रील छोड़ो बेटा, रियल में नौकरी ढूँढो!', 'Reel chhodo beta, real mein naukri dhoondho!'), L('uncle', 'हमारे टाइम में वायरल मतलब बुखार होता था!', 'Hamare time mein viral matlab bukhaar hota tha!'), L('aunty', 'शर्मा जी का लड़का भी आया है, देखो वो रो नहीं रहा!', 'Sharma ji ka ladka bhi aaya hai, dekho wo ro nahin raha!'), L('aunty', 'पहले फोटो, फिर खाना, फिर झगड़ा!', 'Pehle photo, phir khaana, phir jhagda!'),
+    L('uncle', 'बेटा कानपुर है ये, यहाँ ट्रैफिक भी रंगबाज है!', 'Beta Kanpur hai ye, yahan traffic bhi rangbaaz hai!'),
+    L('aunty', 'दो सौ का पॉपकॉर्न? इत्ते में तो मक्के का खेत आ जाए!', 'Do sau ka popcorn? Itte mein to makke ka khet aa jaaye!'),
+    L('ladka', 'भाई क्रश ने स्टोरी देख ली, आज पार्टी मेरी तरफ से!', 'Bhai crush ne story dekh li, aaj party meri taraf se!'),
+    L('ladka', 'वाईफाई का पासवर्ड बता दो कोई, इज्जत का सवाल है!', 'Wifi ka password bata do koi, izzat ka sawaal hai!'),
+    L('aunty', 'चार झूले, पाँच सेल्फी, और पैर में छाला!', 'Chaar jhoole, paanch selfie, aur pair mein chhaala!')],
   shove: [L('uncle', 'अरे धक्का काहे दे रहे हो बे!', 'Arre dhakka kaahe de rahe ho be!'), L('ladka', 'अबे चप्पल टूट गई हमारी!', 'Abe chappal toot gayi hamari!'), L('aunty', 'हाय राम! पीछे हटो, दम घुट रहा है!', 'Haay Ram! Peechhe hato, dam ghut raha hai!')],
   jump: [L('golu', 'अबे कूद मत! हड्डी का चूरा हो जाएगा!', 'Abe kood mat! Haddi ka choora ho jayega!'), L('player', 'जय हो! हम चले!', 'Jai ho! Hum chale!')],
   dead: [L('lala', 'गया बेचारा। उधार हमारा लेके गया।', 'Gaya bechara. Udhaar hamara leke gaya.'), L('bablu', 'उड़ने चले थे, सीधा ऊपर पहुँच गए।', 'Udne chale the, seedha upar pahunch gaye.')],
@@ -108,7 +119,8 @@ export const LINES = {
   ride_water: [L('bablu', 'हट जाओ! हम आ रहे हैं!', 'Hat jao! Hum aa rahe hain!'), L('golu', 'नाक में पानी चला गया!', 'Naak mein paani chala gaya!')],
   water_in: [L('lala', 'ठंडा है बे! पहले तुम जाओ।', 'Thanda hai be! Pehle tum jao.'), L('pintu', 'हम तो गंगा तैर के पार किए हैं।', 'Hum to Ganga tair ke paar kiye hain.')],
   wet: [L('golu', 'अरे कान में पानी भर दिया!', 'Arre kaan mein paani bhar diya!'), L('bablu', 'रुक जा बे, अब हमारी बारी!', 'Ruk ja be, ab hamari baari!')],
-  pant: [L('golu', 'अरे पैंट! हमारी पैंट कहाँ गई?', 'Arre pant! Hamari pant kahan gayi?'), L('pintu', 'शुकर है चड्डी नई पहने थे!', 'Shukar hai chaddi nayi pehne the!'), L('lala', 'पैंट वापस दो, किराए की है!', 'Pant wapas do, kiraye ki hai!'), L('bablu', 'अबे ये कौन किया? रहपटा देंगे!', 'Abe ye kaun kiya? Rehpata denge!')],
+  pant: [L('golu', 'अरे पैंट! हमारी पैंट कहाँ गई?', 'Arre pant! Hamari pant kahan gayi?'), L('pintu', 'शुकर है चड्डी नई पहने थे!', 'Shukar hai chaddi nayi pehne the!'), L('lala', 'पैंट वापस दो, किराए की है!', 'Pant wapas do, kiraye ki hai!'), L('bablu', 'अबे ये कौन किया? रहपटा देंगे!', 'Abe ye kaun kiya? Rehpata denge!'),
+    L('golu', 'हवा आ रही है! बहुत ज्यादा हवा आ रही है!', 'Hawa aa rahi hai! Bahut zyada hawa aa rahi hai!')],
   thrown: [L('golu', 'नीचे उतारो! हमको उल्टी आ रही है!', 'Neeche utaro! Humko ulti aa rahi hai!'), L('pintu', 'अरे हीरो! कमर टूट जाएगी तुम्हारी!', 'Arre hero! Kamar toot jayegi tumhari!'), L('lala', 'जेब में मोबाइल है बे!', 'Jeb mein mobile hai be!'), L('bablu', 'छोड़ बे! बाहर निकल के बताते हैं!', 'Chhod be! Bahar nikal ke batate hain!')],
   breath: [L('player', 'हाँफ... हाँफ... आज तो निकल ही लेते।', 'Haanf... haanf... Aaj to nikal hi lete.')],
   hi5: [L('ladka', 'दे ताली भाई! मजा आ गया!', 'De taali bhai! Maja aa gaya!'), L('uncle', 'जीते रहो बेटा, जीते रहो!', 'Jeete raho beta, jeete raho!'), L('aunty', 'अरे वाह बेटा! चलो साथ में घूमते हैं।', 'Arre waah beta! Chalo saath mein ghoomte hain.')],
@@ -132,7 +144,8 @@ export const LINES = {
   wanted: [L('guard', 'सब लोग आओ रे! मारपीट हो रही है, घेर लो इसको!', 'Sab log aao re! Maarpeet ho rahi hai, gher lo isko!'), L('pintu', 'भाग गुरू, पूरी फौज आ रही है!', 'Bhaag guru, poori fauj aa rahi hai!')],
   cart: [L('uncle', 'एकदम ताजा है बाबूजी, सुबह वाला नहीं है!', 'Ekdam taaza hai babuji, subah wala nahin hai!'), L('uncle', 'छुट्टा नहीं है, एक और ले लो!', 'Chhutta nahin hai, ek aur le lo!')],
   cart_in: [L('golu', 'गाड़ी तेरा भाई चलाएगा? हमको उतार दो पहले!', 'Gaadi tera bhai chalayega? Humko utaar do pehle!'), L('pintu', 'बैठो सब, आज पूरा पार्क अपना है!', 'Baitho sab, aaj poora park apna hai!'), L('lala', 'बैटरी का पैसा कौन देगा, ये बताओ!', 'Battery ka paisa kaun dega, ye batao!')],
-  cart_crash: [L('golu', 'अरे ब्रेक दबाओ, ब्रेक! पेट का समोसा हिल गया!', 'Arre brake dabao, brake! Pet ka samosa hil gaya!'), L('bablu', 'दीवार ने बीच में आके गलती कर दी!', 'Deewar ne beech mein aake galti kar di!')],
+  cart_crash: [L('golu', 'अरे ब्रेक दबाओ, ब्रेक! पेट का समोसा हिल गया!', 'Arre brake dabao, brake! Pet ka samosa hil gaya!'), L('bablu', 'दीवार ने बीच में आके गलती कर दी!', 'Deewar ne beech mein aake galti kar di!'),
+    L('pintu', 'पार्किंग हो गई, बस दीवार थोड़ी पास है!', 'Parking ho gayi, bas deewar thodi paas hai!')],
   cart_fast: [L('pintu', 'और तेज गुरू! हवा से बाल सेट हो रहे हैं!', 'Aur tez guru! Hawa se baal set ho rahe hain!'), L('golu', 'धीरे चलाओ! हमारी शादी भी नहीं हुई अभी!', 'Dheere chalao! Hamari shaadi bhi nahin hui abhi!')],
   cart_out: [L('uncle', 'अंधे हो का? फुटपाथ है ये!', 'Andhe ho ka? Footpath hai ye!'), L('aunty', 'हाय राम! बचाओ, गाड़ी आ रही है!', 'Haay Ram! Bachao, gaadi aa rahi hai!'), L('ladka', 'अबे देख के! अभी जान बाकी है!', 'Abe dekh ke! Abhi jaan baaki hai!')],
   fair_win: [L('pintu', 'भाई ने मेला लूट लिया!', 'Bhai ne mela loot liya!'), L('lala', 'पैसा वापस आ गया, ऊपर से मुनाफा!', 'Paisa wapas aa gaya, upar se munafa!')],
@@ -147,9 +160,11 @@ export const LINES = {
   monkey: [L('golu', 'अरे मेरा समोसा! बंदर ले गया रे!', 'Arre mera samosa! Bandar le gaya re!'), L('bablu', 'बंदर भी तुमसे तेज निकला!', 'Bandar bhi tumse tez nikla!')],
   hurt: [L('ladka', 'अरे गाल है, ढोलक नहीं!', 'Arre gaal hai, dholak nahin!'), L('uncle', 'बत्तीसी नई लगवाई है, जरा संभाल के!', 'Batteesi nai lagwayi hai, zara sambhaal ke!'), L('golu', 'मारो मत, समोसा गिर जाएगा!', 'Maaro mat, samosa gir jaayega!'), L('bablu', 'दोस्त हो कि दुश्मन, पहले ये बताओ!', 'Dost ho ki dushman, pehle ye batao!'), L('pintu', 'बाल खराब मत करना, बाकी सब चलेगा!', 'Baal kharaab mat karna, baaki sab chalega!'), L('lala', 'इलाज का बिल तुम्हारे नाम जाएगा!', 'Ilaaj ka bill tumhare naam jaayega!'), L('guard', 'गार्ड पे हाथ उठाए हो? अब देखो!', 'Guard pe haath uthaye ho? Ab dekho!')],
   fight: [L('ladka', 'रुको, पहले फोन पकड़ो, रील बनाओ, फिर बताते हैं!', 'Ruko, pehle phone pakdo, reel banao, phir batate hain!'), L('uncle', 'हम तीन साल अखाड़े गए हैं, देखने!', 'Hum teen saal akhaade gaye hain, dekhne!')],
-  ko: [L('pintu', 'एक ही झटके में नेटवर्क चला गया भाई का!', 'Ek hi jhatke mein network chala gaya bhai ka!'), L('bablu', 'सो गया! कोई लोरी मत सुनाना अब।', 'So gaya! Koi lori mat sunana ab.'), L('golu', 'इसको एयरप्लेन मोड में डाल दिया!', 'Isko airplane mode mein daal diya!')],
+  ko: [L('pintu', 'एक ही झटके में नेटवर्क चला गया भाई का!', 'Ek hi jhatke mein network chala gaya bhai ka!'), L('bablu', 'सो गया! कोई लोरी मत सुनाना अब।', 'So gaya! Koi lori mat sunana ab.'), L('golu', 'इसको एयरप्लेन मोड में डाल दिया!', 'Isko airplane mode mein daal diya!'),
+    L('lala', 'उठाओ इसको, जमीन का किराया लग रहा है!', 'Uthao isko, zameen ka kiraya lag raha hai!')],
   lost_fight: [L('lala', 'इज्जत का रिचार्ज खत्म हो गया तुम्हारा!', 'Izzat ka recharge khatam ho gaya tumhara!'), L('pintu', 'उठो उस्ताद, लोग जूम कर रहे हैं!', 'Utho ustaad, log zoom kar rahe hain!')],
-  miss: [L('bablu', 'हवा को मार रहे हो? हवा ने का बिगाड़ा है?', 'Hawa ko maar rahe ho? Hawa ne ka bigaada hai?')],
+  miss: [L('bablu', 'हवा को मार रहे हो? हवा ने का बिगाड़ा है?', 'Hawa ko maar rahe ho? Hawa ne ka bigaada hai?'),
+    L('pintu', 'मच्छर मार रहे थे का उस्ताद?', 'Machchhar maar rahe the ka ustaad?')],
   toilet: [L('golu', 'अंदर हो तो आवाज दो! नहीं, रहने दो, मत दो!', 'Andar ho to awaaz do! Nahin, rehne do, mat do!')],
   selfie: [L('pintu', 'पेट अंदर, इज्जत बाहर, चीज!', 'Pet andar, izzat baahar, cheese!'), L('lala', 'फिल्टर लगा देना, बिजली का बिल माफ हो जाए ऐसा चमकाना!', 'Filter laga dena, bijli ka bill maaf ho jaaye aisa chamkaana!')],
   shop: [L('golu', 'डाइट सोमवार से। कौन से सोमवार, ये मत पूछो।', 'Diet somvaar se. Kaun se somvaar, ye mat poochho.'), L('lala', 'इतने में तो हम पूरी दुकान की फोटो खरीद लें!', 'Itne mein to hum poori dukaan ki photo khareed lein!')],

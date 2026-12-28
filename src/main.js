@@ -193,11 +193,12 @@ function moveMe(dt) {
   const fl = floorAt(me.pos.x, me.pos.z, me.pos.y), duck = me.duck = !!keys.KeyC && !g.hop && !g.water && !g.carry;
   if (!g.hop && me.pos.y - fl > .9) { g.hop = true; g.vy = 0; g.top = me.pos.y; }
   if (g.hop) { g.vy -= (13 - (g.balloons || 0) * 1.3) * dt; if (g.balloons === 6 && keys.Space) g.vy = Math.max(g.vy, me.pos.y < 14 ? Math.min(2.6, g.vy + 9 * dt) : 0); me.pos.y += g.vy * dt; g.top = Math.max(g.top, me.pos.y); if (me.pos.y <= fl && g.vy < 0) { me.pos.y = fl; if (land(g.top - fl)) return; } }
-  me.pass = duck || g.hop && me.pos.y - fl > .5;
-  const n = Math.hypot(f, s) || 1, run = keys.ShiftLeft || keys.ShiftRight, top = duck ? 1.7 : run ? g.rocket ? 11 : 5.6 : 2.9, diz = clamp((g.m.dizzy - 40) / 50);
+  me.pass = duck || g.hop && me.pos.y - fl > .4 && me.pos.y - fl + .35;
+  const n = Math.hypot(f, s) || 1, run = keys.ShiftLeft || keys.ShiftRight, top = duck ? 1.7 : run ? g.rocket ? 11 : g.hop ? 7.4 : 5.6 : g.hop ? 4.8 : 2.9, diz = clamp((g.m.dizzy - 40) / 50);
   const want = V((-Math.sin(g.yaw) * f + Math.cos(g.yaw) * s) / n * top, 0, (-Math.cos(g.yaw) * f - Math.sin(g.yaw) * s) / n * top);
+  if (g.hop && g.leap && !f && !s && !stick.on) want.set(-Math.sin(g.yaw) * 3.2, 0, -Math.cos(g.yaw) * 3.2); // a jump always goes forward
   if ((f || s) && diz) { const w = Math.sin(time * 1.9) * diz * 1.9; want.x += Math.cos(g.yaw) * w; want.z -= Math.sin(g.yaw) * w; if (Math.random() < dt * diz * (run ? .45 : .14)) fall(); }
-  if (stick.on) { const m = Math.hypot(stick.x, stick.y); want.set((Math.cos(g.yaw) * stick.x + Math.sin(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2), 0, (-Math.sin(g.yaw) * stick.x + Math.cos(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2)); if (duck) want.multiplyScalar(.4); }
+  if (stick.on) { const m = Math.hypot(stick.x, stick.y); want.set((Math.cos(g.yaw) * stick.x + Math.sin(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2), 0, (-Math.sin(g.yaw) * stick.x + Math.cos(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2)); if (g.hop) want.multiplyScalar(1.4); if (duck) want.multiplyScalar(.4); }
   if (g.water) want.multiplyScalar(g.under ? .8 : 1 + floorAt(me.pos.x, me.pos.z) * .4);
   g.vel.lerp(want, 1 - Math.exp(-dt * 10));
   for (let i = 0; i < 2; i++) { me.pos.x += g.vel.x * dt / 2; me.pos.z += g.vel.z * dt / 2; settle(me, .35); }
@@ -215,9 +216,9 @@ function moveMe(dt) {
   const last = trail[trail.length - 1]; if (!last || Math.hypot(last.x - me.pos.x, last.z - me.pos.z) > .35) { trail.push({ x: me.pos.x, z: me.pos.z }); if (trail.length > 60) trail.shift(); }
 }
 let danceT = 0, overT = 0, hitT = 0;
-function jump() { if (g.hop || g.down > 0 || g.sick > 0 || g.carry || g.water && g.water.deep > .4) return; g.hop = true; g.vy = 5.5; g.top = me.pos.y; audio.sfx(Math.random() < .25 ? 'boing' : 'whoosh'); }
+function jump() { if (g.hop || g.down > 0 || g.sick > 0 || g.carry || g.water && g.water.deep > .4) return; g.hop = true; g.leap = g.balloons !== 6; g.vy = 6.2; g.top = me.pos.y; audio.sfx(Math.random() < .25 ? 'boing' : 'whoosh'); }
 function land(drop) { // true when it hurt
-  g.hop = false; g.vy = 0; if (drop < 3.2) { audio.sfx('step'); return false; } if (g.balloons === 6) { audio.sfx('step'); return false; } audio.sfx('thud');
+  g.hop = g.leap = false; g.vy = 0; if (drop < 3.2) { audio.sfx('step'); return false; } if (g.balloons === 6) { audio.sfx('step'); return false; } audio.sfx('thud');
   if (drop > 7) { die(`${NAMES.player} fell from ${Math.round(drop)} metres.`); return true; }
   g.down = 2.6; g.m.dizzy = Math.min(100, g.m.dizzy + 30); score(-10, 'That hurt'); return true;
 }
@@ -424,34 +425,34 @@ function stepSnack(dt) {
   if (g.balloons) { bunch.rotation.set(-clamp(me.speed || 0, 0, 6) * .07 + Math.sin(time * 1.7) * .04, 0, Math.cos(time * 1.3) * .05); if (g.water || g.mode === 'ride') { setBalloons(0); toast('Your balloons flew away'); } }
 }
 function press(code) {
-  if (g.mode === 'game') { if (code === 'KeyE' || code === 'Space') fair.fire(true); if (code === 'KeyJ') fair.stop(true); if (!/KeyM|KeyT|Digit/.test(code)) return; }
+  if (g.mode === 'game') { if (code === 'KeyE' || code === 'Space') fair.fire(true); if (code === 'KeyL') fair.stop(true); if (!/KeyM|KeyQ|Digit/.test(code)) return; }
   if (code === 'KeyE') { const a = action(); if (a) { audio.sfx('click'); a[1](); } }
-  if (code === 'KeyK' && extras.shopping()) return;
+  if (code === 'KeyN' && (extras.shopping() || masti.shopping(near))) { keys.KeyN = false; return; }
   if (code === 'Space' && g.mode === 'walk') return jump();
-  if (code === 'KeyF' && g.mode === 'drive') return wheels.horn(); if (code === 'KeyQ' && g.mode === 'drive') return wheels.radio();
-  if (code === 'KeyT') return bigMap();
-  if (code === 'Digit9') g.allKeys = !g.allKeys; if (code === 'Digit4') keysOff = !keysOff; if (code === 'Digit0' && $('photo').hidden) photoBooth.snap();
+  if (code === 'KeyH' && g.mode === 'drive') return wheels.horn(); if (code === 'KeyR' && g.mode === 'drive') return wheels.radio();
+  if (code === 'KeyM') return bigMap();
+  if (code === 'Digit9') g.allKeys = !g.allKeys; if (code === 'Digit4') keysOff = !keysOff; if (code === 'KeyI' && $('photo').hidden) photoBooth.snap();
   for (const id in FOLD) if (code === 'Digit' + FOLD[id][0]) fold(id);
-  if (code === 'KeyM') toast(audio.toggleMute() ? 'Sound off' : 'Sound on');
+  if (code === 'KeyQ') toast(audio.toggleMute() ? 'Sound off' : 'Sound on');
   if (code === 'KeyV' && g.mode === 'ride') g.outside = !g.outside;
-  if (code === 'KeyH') $('help').hidden = !$('help').hidden;
+  if (code === 'Slash') $('help').hidden = !$('help').hidden;
   if (code === 'KeyJ' && g.mode === 'ride' && !g.busy) return jumpOff();
   if (g.water && g.mode === 'walk') {
-    if (code === 'KeyF' && time > cutT) { cutT = time + .9; const p = mate(3.5); const sx = me.pos.x - Math.sin(g.yaw) * 1.2, sz = me.pos.z - Math.cos(g.yaw) * 1.2; splashAt(sx, sz, 30); net?.send({ t: 'splash', x: sx, z: sz }); if (p) { p.stunWet = 1; if (friends.includes(p)) say('wet', p.who); if (!g.said.wet) { g.said.wet = 1; score(10, 'Splash!'); } } return; }
-    if (code === 'KeyG') return g.carry ? throwMate() : liftMate();
+    if (code === 'KeyP' && time > cutT) { cutT = time + .9; const p = mate(3.5); const sx = me.pos.x - Math.sin(g.yaw) * 1.2, sz = me.pos.z - Math.cos(g.yaw) * 1.2; splashAt(sx, sz, 30); net?.send({ t: 'splash', x: sx, z: sz }); if (p) { p.stunWet = 1; if (friends.includes(p)) say('wet', p.who); if (!g.said.wet) { g.said.wet = 1; score(10, 'Splash!'); } } return; }
+    if (code === 'KeyL') return g.carry ? throwMate() : liftMate();
   }
-  if (code === 'KeyP' && g.mode === 'walk' && !g.carry && !g.hop) { const f = masti.victim(); if (!f) return toast('Get closer to a friend'); masti.pull(f, me); if (f.net) net?.send({ t: 'pant', to: f.net.i }); return; }
+  if (code === 'KeyU' && g.mode === 'walk' && !g.carry && !g.hop) { const f = masti.victim(); if (!f) return toast('Get closer to a friend'); masti.pull(f, me); if (f.net) net?.send({ t: 'pant', to: f.net.i }); return; }
   masti.press(code, near);
-  if (code === 'KeyR' && g.mode === 'walk' && time > cutT) {
+  if (code === 'KeyF' && g.mode === 'walk' && time > cutT) {
     const pal = [...pals.values()].find(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3); if (pal) { cutT = time + 1; g.five = .9; audio.sfx('clap'); net?.send({ t: 'five', to: pal.net.i }); return; }
     const p = crowd.filter(c => near(c.pos.x, c.pos.z, 4) && !(c.stun > 0)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!p) return toast('Nobody is close enough');
     cutT = time + 2; p.goal = null; p.wait = 5; p.dancing = 4; g.five = .9; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); audio.sfx('clap'); masti.event('five'); say('hi5', p.who, true); if (!p.met) { p.met = true; score(10, 'New friend!'); } return;
   }
-  if (code === 'KeyF' && g.mode === 'queue') {
+  if (code === 'KeyP' && g.mode === 'queue') {
     if (g.slot <= 0 || me.route.length || time < cutT) return; cutT = time + 1.5;
     const r = cutLine(g.slot, queue.length - 1, Math.random()); queue.splice(g.slot, 1); queue.splice(r.index, 0, me);
     if (r.caught) { fade(() => me.pos.set(-14, 0, slotZ(queue.indexOf(me)))); audio.sfx('no'); say('line_caught', null, true); score(-20, 'Caught! Back of the line'); } else { const v = queue[r.index + 1]; if (v) v.stun = 1.2; audio.sfx('thud'); if (v && Math.random() < .5) say('shove', v.who, true); else say('line_cut', null, true); score(15, 'You pushed ahead!'); }
-  } else if (code === 'KeyF' && g.mode === 'walk' && time > cutT) {
+  } else if (code === 'KeyR' && g.mode === 'walk' && time > cutT) {
     const p = crowd.filter(c => near(c.pos.x, c.pos.z, 4)).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0]; if (!p) return toast('Nobody is close enough');
     cutT = time + 5; p.goal = null; p.wait = 6; turn(p, Math.atan2(me.pos.x - p.pos.x, me.pos.z - p.pos.z), 1); me.talk = 2; masti.event('tease'); say('taana', null, true); say('reply', p.who);
   }
@@ -490,7 +491,7 @@ function stepWater(dt) {
   if (pool && !g.water) { splashAt(me.pos.x, me.pos.z, 12); if (pool.deep > .4) say('water_in'); toast(pool.line); }
   g.water = pool; g.inZone = z ? (g.inZone || 0) + dt : 0;
   if (z && !g.done.has(z.id) && (z.quick || g.inZone > 5)) { g.done.add(z.id); audio.sfx('win'); score(80, z.name + ' done!'); hud(); }
-  const float = g.item === 'tube', dive = !float && pool && pool.deep > .9 && keys.KeyX && floorAt(me.pos.x, me.pos.z) < -.75 && !g.carry;
+  const float = g.item === 'tube', dive = !float && pool && pool.deep > .9 && keys.KeyC && floorAt(me.pos.x, me.pos.z) < -.75 && !g.carry;
   if (dive && !g.under) splashAt(me.pos.x, me.pos.z, 24);
   if (g.under && !dive) { splashAt(me.pos.x, me.pos.z, 18); if (g.air < .45) { say('breath', null, true); if (!g.said.breath) { g.said.breath = 1; score(30, 'Long dive!'); } } }
   g.under = dive ? g.under + dt : 0; g.air = clamp(g.air + (dive ? -dt / 14 : dt / 5));
@@ -594,7 +595,7 @@ function step(dt) {
   if ((frame & 7) === 0) for (const p of everyone) p.detail(p === me || (p.root.parent === scene ? p.pos.distanceToSquared(camera.position) < 90 : true));
   for (const r of rides) { const near = r === g.ride || r.door.distanceToSquared(camera.position) < 4900; for (const p of r.riders) if (p) { p.root.visible = near; if (near) p.update(dt, time); } }
   stepPals(dt);
-  if (g.cart && wheels.tuned()) audio.setMusic(0); else if (g.mode !== 'ride') audio.setMusic(.32 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(g.ride?.theme ? 0 : .06); hearShow();
+  if (g.cart && wheels.tuned()) audio.setMusic(0); else if (g.mode !== 'ride') audio.setMusic(.7 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(g.ride?.theme ? 0 : .06); hearShow();
 }
 masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), netHit: (to, k) => net?.send({ t: 'hit', to, k }), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
 fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
@@ -696,19 +697,19 @@ addEventListener('mousemove', e => {
 addEventListener('keydown', e => { if (!g.on) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return pause(); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
 $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
-const RARE = ['KeyQ', 'KeyZ', 'KeyP', 'KeyF', 'KeyR', 'KeyN', 'KeyI', 'KeyU'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
+const RARE = ['KeyJ', 'KeyZ', 'KeyU', 'KeyR', 'KeyF', 'KeyN', 'KeyK', 'KeyP'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
 const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.ride.dark ? [] : [['KeyV', 'V', 'Outside view']]), ['KeyC', 'C', 'Close eyes', 1], ['KeyJ', 'J', 'Jump off']]
-  : g.mode === 'queue' ? (g.slot > 0 ? [['KeyF', 'F', 'Push ahead']] : [])
-  : g.mode === 'game' ? [['KeyE', TOUCH ? '' : 'Click', fair.label()], ['KeyJ', 'J', 'Leave']]
-  : g.mode === 'drive' ? [['KeyF', 'F', 'Horn'], ['KeyQ', 'Q', 'Radio'], ['ShiftLeft', 'Shift', 'Fast', 1], ['Space', 'Space', 'Brake', 1]]
-  : extras.atShop() ? [['KeyK', 'K', 'Next item']]
-  : g.mode !== 'walk' ? masti.chips(near) : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyX', 'X', 'Hold to dive', 1]] : []), ['KeyF', 'F', 'Splash'], ['KeyG', 'G', g.carry ? 'Throw' : 'Lift someone'], ...(masti.victim() ? [['KeyP', 'P', 'Pull pants']] : []), ['KeyN', 'N', 'Dance', 1]]
-  : [...(holi.held() ? [['KeyG', 'G', 'Spray colour', 1]] : []), ...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyR', 'R', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyF', 'F', 'Tease'], ['KeyR', 'R', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Duck', 1], ['KeyN', 'N', 'Dance', 1]];
+  : g.mode === 'queue' ? (g.slot > 0 ? [['KeyP', 'P', 'Push ahead']] : [])
+  : g.mode === 'game' ? [['KeyE', TOUCH ? '' : 'Click', fair.label()], ['KeyL', 'L', 'Leave']]
+  : g.mode === 'drive' ? [['KeyH', 'H', 'Horn'], ['KeyR', 'R', 'Radio'], ['ShiftLeft', 'Shift', 'Fast', 1], ['Space', 'Space', 'Brake', 1]]
+  : extras.atShop() ? [['KeyN', 'N', 'Next item']]
+  : g.mode !== 'walk' ? masti.chips(near) : g.water ? [...(g.water.deep > .9 && g.item !== 'tube' ? [['KeyC', 'C', 'Hold to dive', 1]] : []), ['KeyP', 'P', 'Pani splash'], ['KeyL', 'L', g.carry ? 'Throw' : 'Lift someone'], ...(masti.victim() ? [['KeyU', 'U', 'Utaro pant']] : []), ['KeyN', 'N', 'Dance', 1]]
+  : [...(holi.held() ? [['KeyH', 'H', 'Holi colour', 1]] : []), ...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyF', 'F', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyR', 'R', 'Roast'], ['KeyF', 'F', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Crouch', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';
 function setKeys() {
-  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyT', 'T', 'Big map'], ...(g.mode === 'walk' ? [['Digit0', '0', 'Photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...few(chips())], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
+  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyM', 'M', 'Map'], ...(g.mode === 'walk' ? [['KeyI', 'I', 'Insta photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...few(chips())], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
   $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; if (code === 'KeyE') fair.fire(false); }; return b; }));
-  for (const c of ['Space', 'ShiftLeft', 'KeyC', 'KeyX', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyP', 'KeyR', 'KeyV', 'KeyJ', 'KeyB', 'KeyL', 'KeyO', 'KeyK', 'KeyY', 'KeyU', 'KeyI', 'KeyZ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
+  for (const c of ['Space', 'ShiftLeft', 'KeyC', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyT', 'KeyP', 'KeyR', 'KeyV', 'KeyJ', 'KeyB', 'KeyL', 'KeyO', 'KeyK', 'KeyU', 'KeyZ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
 }
 if (TOUCH) { // left thumb moves, right thumb looks
   const el = $('gl'); let L = null, R = null;
@@ -719,10 +720,10 @@ if (TOUCH) { // left thumb moves, right thumb looks
   });
   const up = e => { if (L?.id === e.pointerId) { L = null; Object.assign(stick, { x: 0, y: 0, on: false }); keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false; $('stick').style.display = 'none'; $('knob').style.transform = ''; } if (R?.id === e.pointerId) R = null; };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-  $('pausebtn').onclick = () => pause(); $('mutebtn').onclick = () => press('KeyM');
+  $('pausebtn').onclick = () => pause(); $('mutebtn').onclick = () => press('KeyQ');
 }
 addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
-if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyG = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyG = false; }); }
+if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyH = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyH = false; }); }
 
 if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { jets, far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };

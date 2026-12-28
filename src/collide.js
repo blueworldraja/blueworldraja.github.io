@@ -8,6 +8,8 @@ export const circle = (x, z, r, h = 3, rz = r) => circles.push({ x, z, r, h, rz 
 export const rim = (x, z, r, gap, half = .1, rz = r, h = 1.1) => { const c = { x, z, r, rz, h, rim: half, gap, low: h < 1.3 }; circles.push(c); return c; };
 export const rail = (x0, z0, x1, z1) => { const b = box(x0, z0, x1, z1, 1.2); b.low = true; return b; };
 const inRim = (c, x, z, r) => { const dx = x - c.x, dz = z - c.z; if (dz > 0 && Math.abs(dx) < c.gap - r) return 0; const d = Math.hypot(dx / c.r, dz / c.rz) || .001, w = (c.rim + r) / Math.min(c.r, c.rz); return Math.abs(d - 1) < w ? (d < 1 ? 1 - w : 1 + w) / d : 0; };
+// pass: true when crawling, or how high the feet are in a jump. Only narrow things can be jumped, so nobody lands in the middle of a big one.
+const over = (o, pass) => pass && (o.low || pass !== true && o.h <= pass && (o.r ? !o.rim && Math.max(o.r, o.rz) <= 1.1 : Math.min(o.x1 - o.x0, o.z1 - o.z0) <= 2));
 const inDoor = (c, x, z) => c.door && x > c.door[0] && x < c.door[2] && z > c.door[1] && z < c.door[3];
 
 // Only look at what stands in the same 8 m square. Things that move carry move: true and are always looked at.
@@ -23,14 +25,14 @@ function around(x, z, r) {
 export function pushOut(p, r, pass) {
   for (let turn = 0; turn < 2; turn++) {
     const here = around(p.x, p.z, r); for (const b of here.b) {
-      if (pass && b.low) continue;
+      if (over(b, pass)) continue;
       const l = p.x - b.x0 + r, R = b.x1 + r - p.x, n = p.z - b.z0 + r, f = b.z1 + r - p.z;
       if (l <= 0 || R <= 0 || n <= 0 || f <= 0) continue;
       const m = Math.min(l, R, n, f);
       if (m === l) p.x = b.x0 - r; else if (m === R) p.x = b.x1 + r; else if (m === n) p.z = b.z0 - r; else p.z = b.z1 + r;
     }
     for (const c of here.c) {
-      if (pass && c.low || inDoor(c, p.x, p.z)) continue;
+      if (over(c, pass) || inDoor(c, p.x, p.z)) continue;
       if (c.rim) { const k = inRim(c, p.x, p.z, r); if (k) { p.x = c.x + (p.x - c.x) * k; p.z = c.z + (p.z - c.z) * k; } continue; }
       const dx = p.x - c.x || .001, dz = p.z - c.z, d = Math.hypot(dx / (c.r + r), dz / (c.rz + r));
       if (d < 1) { p.x = c.x + dx / d; p.z = c.z + dz / d; }
@@ -38,8 +40,8 @@ export function pushOut(p, r, pass) {
   }
 }
 export function blocked(x, z, r = .4, y = 0, thin = 0, pass) {
-  const here = around(x, z, r); for (const b of here.b) if (y < b.h && !(pass && b.low) && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
-  for (const c of here.c) if (y < c.h && c.r >= thin && !(pass && c.low) && !inDoor(c, x, z) && (c.rim ? inRim(c, x, z, r) : Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1)) return true;
+  const here = around(x, z, r); for (const b of here.b) if (y < b.h && !over(b, pass) && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
+  for (const c of here.c) if (y < c.h && c.r >= thin && !over(c, pass) && !inDoor(c, x, z) && (c.rim ? inRim(c, x, z, r) : Math.hypot((x - c.x) / (c.r + r), (z - c.z) / (c.rz + r)) < 1)) return true;
   return false;
 }
 // Keep p out of everything solid. If it is squeezed into a corner, go back to its last good spot, or else to the nearest free one.
@@ -49,7 +51,7 @@ export function settle(p, r = .33) {
     if (p.ok && Math.hypot(p.ok.x - at.x, p.ok.z - at.z) < 1.5) { at.x = p.ok.x; at.z = p.ok.z; return; }
     search: for (let d = .4; d < 8; d += .4) for (let a = 0; a < 6.28; a += .4) { const x = at.x + Math.cos(a) * d, z = at.z + Math.sin(a) * d; if (!blocked(x, z, r)) { at.x = x; at.z = z; break search; } }
   }
-  (p.ok ??= {}).x = at.x; p.ok.z = at.z;
+  if (typeof p.pass !== 'number') { (p.ok ??= {}).x = at.x; p.ok.z = at.z; } // above something is not a place to go back to
 }
 export function clearPath(a, b, r = .45) {
   const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .3);

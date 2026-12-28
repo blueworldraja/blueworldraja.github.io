@@ -1,10 +1,11 @@
 // Effects and music are synthesised here. Speech is recorded; a line without a recording uses the device's Hindi voice.
 import { LINES } from './lines.js';
-let ctx, master, wind, rain, crowd, noiseBuf, muted = false;
+const LOUD = .85; let ctx, master, voice, wind, rain, crowd, noiseBuf, muted = false;
 export function startAudio() {
   if (ctx) return ctx.resume();
   ctx = new AudioContext();
-  master = ctx.createGain(); master.gain.value = .6; const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -8; limit.ratio.value = 12; limit.attack.value = .002; limit.release.value = .15; master.connect(limit).connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = LOUD; const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -8; limit.ratio.value = 12; limit.attack.value = .002; limit.release.value = .15; master.connect(limit).connect(ctx.destination);
+  voice = ctx.createDynamicsCompressor(); voice.threshold.value = -20; voice.ratio.value = 5; voice.attack.value = .003; voice.release.value = .12; const up = ctx.createGain(); up.gain.value = 1.5; voice.connect(up).connect(limit); // speech sits on top of everything
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
   const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = noise('bandpass', 500, .6); crowd = noise('bandpass', 420, 1.4); crowd.g.gain.value = .035;
@@ -35,7 +36,7 @@ export function scream(pitch = 1) {
   o.connect(f).connect(g).connect(master); o.start(t); v.start(t); o.stop(t + 1.2); v.stop(t + 1.2);
 }
 // Measured with an analyser: quiet sounds are lifted, sharp ones held back, so they sit together.
-const VOL = { firework: 2.4, siren: 2.6, monkey: 2.6, pom: 3.2, pip: 3, wings: 2.2, moo: 1.7, coin: 2.2, win: 1.8, horn: 1.8, fail: 1.8, pop: .6, slap: .8 }, buses = {};
+const VOL = { dhol: .65, firework: 2.4, siren: 2.6, monkey: 2.6, pom: 3.2, pip: 3, wings: 2.2, moo: 1.7, coin: 2.2, win: 1.8, horn: 1.8, fail: 1.8, pop: .6, slap: .8 }, buses = {};
 export function sfx(name) {
   if (!ctx || !VOL[name]) return play(name);
   const all = master; if (!buses[name]) { buses[name] = ctx.createGain(); buses[name].gain.value = VOL[name]; buses[name].connect(master); }
@@ -55,6 +56,8 @@ function play(name) {
   if (name === 'punch') { bend('sine', 190, 55, t, .16, .9); hit('lowpass', 900, t, .09, 1.2); hit('bandpass', 2200, t, .03, .5); }
   if (name === 'kick') { bend('sine', 130, 38, t, .28, 1); hit('lowpass', 600, t, .15, 1.3); }
   if (name === 'boom') { bend('sine', 95, 32, t, 1.5, 1); bend('triangle', 190, 60, t, .35, .4); hit('lowpass', 300, t, .9, .8); } // the big reel drop
+  if (name === 'dhol') for (const [i, low] of [[0, 1], [1.5, 0], [2, 0], [3, 1], [4, 1], [5, 0], [5.5, 0], [6, 1], [7, 1], [8, 1]]) { const a = t + i * .11; if (low) bend('sine', 150, 62, a, .2, .7); hit('bandpass', low ? 700 : 1900, a, .05, low ? .4 : .8, 1.5); }
+  if (name === 'rim') { bend('sine', 210, 120, t, .1, .5); bend('sine', 150, 80, t + .14, .12, .6); hit('highpass', 5200, t + .32, .5, .35); } // ba-dum-tss
   if (name === 'fail') [[294, .3], [277, .3], [262, .3], [247, .95]].reduce((a, [f, len]) => { bend('sawtooth', f, f * .95, a, len, .13); bend('square', f / 2, f * .47, a, len, .06); return a + len + .03; }, t); // sad trombone
   if (name === 'horn') for (const a of [0, .16, .32]) for (const f of [466, 587, 698]) bend('sawtooth', f, f * .985, t + a, a === .32 ? .75 : .13, .09);
   if (name === 'drama') [[0, 196, .16], [.18, 196, .16], [.36, 311, 1.1]].forEach(([a, f, len]) => { for (const m of [1, 1.19, 1.5]) tone('sawtooth', f * m, t + a, len, .09); bend('sine', 90, 50, t + a, .3, .6); }); // serial-style shock
@@ -92,16 +95,18 @@ function play(name) {
   }
 }
 let music;
-function tune() { // small original mela tune, louder near the plaza
+function tune() { // original dhol beat with a bouncy tune over it, louder near the plaza
   music = ctx.createGain(); music.gain.value = .3; music.connect(master);
-  const mel = [0, 4, 7, 4, 9, 7, 4, 2, 0, 2, 4, 7, 5, 4, 2, -1, 0, 4, 7, 12, 11, 9, 7, 5, 4, 5, 7, 4, 2, -1, 0, null], b = .27;
+  const LEAD = [[7, null, 7, 9, 10, null, 9, 7, 5, null, 5, 7, 9, 7, 5, 4], [0, 4, 5, 7, null, 7, 9, 7, 10, 9, 7, 5, 4, null, 0, null], [12, null, 10, 12, 9, null, 7, 9, 10, 9, 7, 5, 4, 5, 4, 0]], b = .118;
   let i = 0, at = ctx.currentTime + .1;
   setInterval(() => {
     if (ctx.currentTime > at + 1) at = ctx.currentTime + .1; // tab was in the background
-    while (at < ctx.currentTime + .5) {
-      const n = mel[i % 32]; if (n !== null) tone('triangle', 392 * 2 ** (n / 12), at, b * .9, .12, music);
-      if (i % 2 === 0) tone('sine', i % 4 ? 147 : 98, at, .2, .22, music);
-      at += b; i++;
+    for (; at < ctx.currentTime + .5; at += b, i++) {
+      if (music.gain.value < .01) continue; const k = i % 16, bar = (i / 16 | 0) % 16, t = at + (k % 2 ? .02 : 0), hit = (f, len, v) => { const n = noise('bandpass', f, 1.4, t + len, music); n.g.gain.setValueAtTime(0, ctx.currentTime); n.g.gain.setValueAtTime(v, t); n.g.gain.exponentialRampToValueAtTime(.001, t + len); };
+      if ([0, 3, 6, 8, 11, 14].includes(k)) tone('sine', 125, t, .2, .6, music).frequency.exponentialRampToValueAtTime(58, t + .18);
+      if ([2, 4, 5, 7, 10, 12, 13, 15].includes(k)) hit(1900, .05, k % 4 === 2 ? .5 : .28); if (k === 4 || k === 12) hit(1200, .1, .55);
+      if (k % 4 === 0) tone('triangle', 98 * 2 ** ([0, 0, 5, 7][bar % 4] / 12), t, .22, .3, music);
+      const n = bar % 8 < 6 ? LEAD[[0, 1, 0, 2, 0, 1][bar % 8]][k] : null; if (n !== null) { const f = 392 * 2 ** ((n + (bar > 7 ? 5 : 0)) / 12); tone('sawtooth', f, t, .13, .055, music); tone('square', f * 2, t, .1, .02, music); } // two bars in eight are drums alone
     }
   }, 150);
 }
@@ -187,7 +192,7 @@ export function show(theme, stage = 0, vol = 1) { // called every frame; theme =
 let motorO, motorG; // hum of the battery cart
 export function motor(v) { if (!ctx) return; if (!motorO) { if (!v) return; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; motorO = ctx.createOscillator(); motorO.type = 'sawtooth'; motorG = ctx.createGain(); motorG.gain.value = 0; motorO.connect(f).connect(motorG).connect(master); motorO.start(); } motorO.frequency.setTargetAtTime(48 + v * 23, ctx.currentTime, .08); motorG.gain.setTargetAtTime(v ? .02 + Math.min(v, 9) * .006 : 0, ctx.currentTime, .1); }
 export function setMusic(v) { if (ctx) music.gain.setTargetAtTime(v, ctx.currentTime, .4); }
-export function toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : .6; if (muted) { talkingNow?.stop(); globalThis.speechSynthesis?.cancel(); } return muted; }
+export function toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : LOUD; if (muted) { talkingNow?.stop(); globalThis.speechSynthesis?.cancel(); } return muted; }
 
 // Only the better voices can take a pitch change; the basic ones start to lisp, so they stay plain and a bit slow.
 const VOICE = { golu: [1.1, 1.05], pintu: [1.03, 1.08], lala: [.96, 1], bablu: [.92, 1.02], guard: [.88, .95], clerk: [.95, 1], nimbu: [1, 1.02], uncle: [.9, .93], aunty: [1.06, 1], ladka: [1.05, 1.05], player: [1, 1] };
@@ -197,14 +202,17 @@ export function pickVoice(voices, who) {
   const man = who !== 'aunty' && who !== 'didi', good = l => l.sort((a, b) => GOOD.test(b.name) - GOOD.test(a.name))[0], fit = re => good(voices.filter(v => re.test(v.lang) && MEN.test(v.name) === man));
   return fit(/^hi/i) || (man ? fit(/^en.IN/i) : undefined);
 }
-const duck = on => { if (ctx && !muted) master.gain.setTargetAtTime(on ? .2 : .6, ctx.currentTime, .12); }; // quieter park while someone talks
+// A comic sound right after some lines.
+const PUNCH = { pant: 'laugh', laugh: 'laugh', taana: 'laugh', escape: 'laugh', fall: 'boing', after_ok: 'boing', faint: 'fail', fair_lose: 'fail', mission_fail: 'fail', dare_fail: 'fail', lost_fight: 'fail', line_caught: 'drama', caught: 'drama', thief: 'drama', frisk: 'drama', cart_crash: 'scratch', ko: 'bell', miss: 'cricket', dead: 'cricket', win: 'dhol', fair_win: 'dhol', mission_win: 'dhol', dare_win: 'dhol', dance: 'dhol', intro: 'dhol', holi: 'dhol', chatter: 'rim', reply: 'rim', ticket: 'rim', selfie: 'rim', shop: 'rim', style: 'rim' };
+const punchline = id => { const s = PUNCH[id.replace(/(_\d+)?(_f)?$/, '')]; if (s) sfx(s); };
+const duck = on => { if (ctx && !muted) master.gain.setTargetAtTime(on ? .3 : LOUD, ctx.currentTime, .12); }; // quieter park while someone talks
 const clips = {}; let talkingNow;
 const clip = id => clips[id] ??= fetch(`./assets/voice/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b)).catch(() => null);
 export async function speak(line, done, side = 0, far = 0) { // side: -1 left to 1 right; far: metres away
   const b = ctx && !muted && await clip(line.id);
   if (!b || muted) return speakDevice(line, done);
-  talkingNow = ctx.createBufferSource(); talkingNow.buffer = b; const v = ctx.createGain(), p = ctx.createStereoPanner(); v.gain.value = Math.max(.45, Math.min(1, 1.15 - far / 40)); p.pan.value = side * .7; talkingNow.connect(v).connect(p).connect(ctx.destination); duck(true);
-  talkingNow.onended = () => { talkingNow = null; duck(false); done(); }; talkingNow.start();
+  talkingNow = ctx.createBufferSource(); talkingNow.buffer = b; const v = ctx.createGain(), p = ctx.createStereoPanner(); v.gain.value = Math.max(.6, Math.min(1, 1.2 - far / 50)); p.pan.value = side * .7; talkingNow.connect(v).connect(p).connect(voice); duck(true);
+  talkingNow.onended = () => { talkingNow = null; duck(false); punchline(line.id); done(); }; talkingNow.start();
 }
 function speakDevice(line, done) {
   const v = pickVoice(globalThis.speechSynthesis?.getVoices() || [], line.who);

@@ -238,16 +238,17 @@ export function startMasti(c) {
     },
     chips(near) {
       const l = [], n = g.bag; if (g.mode !== 'walk' && g.mode !== 'hide') return l;
-      if (near(PAAN.x, PAAN.z + 1.7, 2)) l.push(['KeyK', 'K', 'Next item']); else if (!g.inside && !g.hidden && n.cig + n.gutka + n.bottle) l.push(['KeyK', 'K', 'Hide in socks']);
-      if (g.water) return l; if (g.mode === 'walk' && rival(2.1)) l.push(['KeyY', 'Y', 'Slap'], ['KeyU', 'U', 'Punch'], ['KeyI', 'I', 'Kick']); if (n.cig || g.smoke > 0) l.push(['KeyB', 'B', g.smoke > 0 ? 'Throw it away' : 'Smoke']); if (g.chew > 0 || n.gutka) l.push(['KeyL', 'L', g.chew > 0 ? 'Spit' : 'Eat gutka']); if (n.bottle) l.push(['KeyO', 'O', 'Drink']); if (g.mode === 'walk' && !(g.chew > 0)) l.push(['KeyZ', 'Z', 'Spit']); if (g.mode === 'walk') l.push(['KeyQ', 'Q', 'Throw chappal']);
-      if (g.mode === 'walk' && this.victim()) l.push(['KeyP', 'P', 'Pull pants']); return l;
+      if (near(PAAN.x, PAAN.z + 1.7, 2)) l.push(['KeyN', 'N', 'Next item']); else if (!g.inside && !g.hidden && n.cig + n.gutka + n.bottle) l.push(['KeyH', 'H', 'Hide in socks']);
+      if (g.water) return l; if (g.mode === 'walk' && rival(2.1)) l.push(['KeyT', 'T', 'Thappad'], ['KeyP', 'P', 'Punch'], ['KeyK', 'K', 'Kick']); if (n.cig || g.smoke > 0) l.push(['KeyO', 'O', g.smoke > 0 ? 'Throw it away' : 'Smoke']); if (g.chew > 0 || n.gutka) l.push(['KeyG', 'G', g.chew > 0 ? 'Spit gutka' : 'Eat gutka']); if (n.bottle) l.push(['KeyB', 'B', 'Bottle']); if (g.mode === 'walk' && !(g.chew > 0)) l.push(['KeyZ', 'Z', 'Spit']); if (g.mode === 'walk') l.push(['KeyJ', 'J', 'Joota throw']);
+      if (g.mode === 'walk' && this.victim()) l.push(['KeyU', 'U', 'Utaro pant']); return l;
     },
     victim: () => [...friends, ...pals.values()].filter(f => f.pant && !f.scene && !f.held && f.root.parent === scene && f.pos.distanceTo(me.pos) < 2.8).sort((a, b) => a.pos.distanceToSquared(me.pos) - b.pos.distanceToSquared(me.pos))[0],
+    shopping(near) { if (!near(PAAN.x, PAAN.z + 1.7, 2)) return false; const l = Object.keys(ITEMS); g.shop = l[(l.indexOf(g.shop || 'cig') + 1) % 3]; return true; },
     press(code, near) {
       if (g.mode !== 'walk' && g.mode !== 'hide') return;
-      if (g.mode === 'walk' && !g.water) { if (code === 'KeyY') return strike('slap'); if (code === 'KeyU') return strike('punch'); if (code === 'KeyZ') return spit(); if (code === 'KeyQ') return throwShoe(); if (code === 'KeyI') return strike('kick'); }
-      if (code === 'KeyK') { if (near(PAAN.x, PAAN.z + 1.7, 2)) { const l = Object.keys(ITEMS); g.shop = l[(l.indexOf(g.shop || 'cig') + 1) % 3]; } else if (!g.inside && !g.hidden && g.bag.cig + g.bag.gutka + g.bag.bottle) { g.hidden = true; toast('Hidden in your socks'); audio.sfx('spit'); hud(); } }
-      if (code === 'KeyB') smoke(); if (code === 'KeyL') gutka(); if (code === 'KeyO') drink();
+      if (g.mode === 'walk' && !g.water) { if (code === 'KeyT') return strike('slap'); if (code === 'KeyP') return strike('punch'); if (code === 'KeyZ') return spit(); if (code === 'KeyJ') return throwShoe(); if (code === 'KeyK') return strike('kick'); }
+      if (code === 'KeyH' && g.item !== 'pichkari') { if (!near(PAAN.x, PAAN.z + 1.7, 2) && !g.inside && !g.hidden && g.bag.cig + g.bag.gutka + g.bag.bottle) { g.hidden = true; toast('Hidden in your socks'); audio.sfx('spit'); hud(); } }
+      if (code === 'KeyO') smoke(); if (code === 'KeyG') gutka(); if (code === 'KeyB') drink();
     },
     gate() { // the guard checks your pockets; true = go in
       if (!(g.bag.cig + g.bag.gutka + g.bag.bottle)) return true; const hidden = g.hidden; g.hidden = false;
