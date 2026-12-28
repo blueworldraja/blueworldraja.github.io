@@ -125,7 +125,6 @@ function fade(f) { if (g.busy) return; g.busy = true; $('fade').style.opacity = 
 const inLine = () => queue.filter(p => p !== me);
 function joinLine(front) {
   g.mode = 'queue'; if (front) { queue.splice(1, 0, me); queue[2].stun = 1.4; me.route = [{ x: -12, z: 46.4 }]; audio.sfx('thud'); } else { queue.push(me); me.route = [{ x: -14, z: 55.6 }]; } g.slot = queue.indexOf(me); say(front ? 'shove' : 'line_join', front ? queue[2].who : null, true);
-  friends.forEach((f, i) => { f.route = [{ x: -9.2, z: 56.5 }, { x: -9.2, z: 48.5 + i * 1.5 }]; });
   nextServe = 3.5;
 }
 function leaveLine() { queue.splice(queue.indexOf(me), 1); g.mode = 'walk'; trail.length = 0; friends.forEach(f => f.route = []); }
@@ -194,11 +193,15 @@ function moveMe(dt) {
   if (!g.hop && me.pos.y - fl > .9) { g.hop = true; g.vy = 0; g.top = me.pos.y; }
   if (g.hop) { g.vy -= (13 - (g.balloons || 0) * 1.3) * dt; if (g.balloons === 6 && keys.Space) g.vy = Math.max(g.vy, me.pos.y < 14 ? Math.min(2.6, g.vy + 9 * dt) : 0); me.pos.y += g.vy * dt; g.top = Math.max(g.top, me.pos.y); if (me.pos.y <= fl && g.vy < 0) { me.pos.y = fl; if (land(g.top - fl)) return; } }
   me.pass = duck || g.hop && me.pos.y - fl > .4 && me.pos.y - fl + .35;
-  const n = Math.hypot(f, s) || 1, run = keys.ShiftLeft || keys.ShiftRight, top = duck ? 1.7 : run ? g.rocket ? 11 : g.hop ? 7.4 : 5.6 : g.hop ? 4.8 : 2.9, diz = clamp((g.m.dizzy - 40) / 50);
+  const n = Math.hypot(f, s) || 1, run = keys.ShiftLeft || keys.ShiftRight, full = Math.hypot(stick.x, stick.y) > .85, going = (stick.on ? full : run && (f || s)) && !duck && !g.water;
+  // Sprint: about 8 seconds of wind, then a jog until some of it is back.
+  g.wind = clamp((g.wind ?? 1) + (going && !g.puffed ? -dt / 8 : dt / 5)); if (g.wind <= 0) { g.puffed = true; say('breath', null, true); } if (g.wind > .4) g.puffed = false;
+  const fast = g.puffed ? 5.6 : 8.8; g.sprint = going && !g.puffed;
+  const top = duck ? 1.7 : run ? g.rocket ? 11 : Math.max(fast, g.hop ? 7.4 : 0) : g.hop ? 4.8 : 2.9, diz = clamp((g.m.dizzy - 40) / 50);
   const want = V((-Math.sin(g.yaw) * f + Math.cos(g.yaw) * s) / n * top, 0, (-Math.cos(g.yaw) * f - Math.sin(g.yaw) * s) / n * top);
   if (g.hop && g.leap && !f && !s && !stick.on) want.set(-Math.sin(g.yaw) * 3.2, 0, -Math.cos(g.yaw) * 3.2); // a jump always goes forward
   if ((f || s) && diz) { const w = Math.sin(time * 1.9) * diz * 1.9; want.x += Math.cos(g.yaw) * w; want.z -= Math.sin(g.yaw) * w; if (Math.random() < dt * diz * (run ? .45 : .14)) fall(); }
-  if (stick.on) { const m = Math.hypot(stick.x, stick.y); want.set((Math.cos(g.yaw) * stick.x + Math.sin(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2), 0, (-Math.sin(g.yaw) * stick.x + Math.cos(g.yaw) * stick.y) * (m > .85 ? 5.6 : 3.2)); if (g.hop) want.multiplyScalar(1.4); if (duck) want.multiplyScalar(.4); }
+  if (stick.on) { const m = Math.hypot(stick.x, stick.y); want.set((Math.cos(g.yaw) * stick.x + Math.sin(g.yaw) * stick.y) * (m > .85 ? fast : 3.2), 0, (-Math.sin(g.yaw) * stick.x + Math.cos(g.yaw) * stick.y) * (m > .85 ? fast : 3.2)); if (g.hop && m <= .85) want.multiplyScalar(1.5); if (duck) want.multiplyScalar(.4); }
   if (g.water) want.multiplyScalar(g.under ? .8 : 1 + floorAt(me.pos.x, me.pos.z) * .4);
   g.vel.lerp(want, 1 - Math.exp(-dt * 10));
   for (let i = 0; i < 2; i++) { me.pos.x += g.vel.x * dt / 2; me.pos.z += g.vel.z * dt / 2; settle(me, .35); }
@@ -229,21 +232,12 @@ function stepHits() { // stand in the way of a moving ride and it knocks you ove
       if (time > hitT && g.mode === 'walk' && moved > .012 && moved < 2 && Math.hypot(x - me.pos.x, z - me.pos.z) < .85 && Math.abs(y - me.pos.y - .9) < .95) { hitT = time + 4; g.down = 2; g.hop = false; audio.sfx('thud'); g.m.dizzy = Math.min(100, g.m.dizzy + 15); const a = Math.atan2(me.pos.x - r.door.x, me.pos.z - r.door.z - 6); me.pos.x += Math.sin(a) * .7; me.pos.z += Math.cos(a) * .7; settle(me, .35); say('bump'); toast('Stay out of the way of the ride!'); } });
   }
 }
-function beside(i, side) { // a spot to the left or right of your own path, so friends do not block the camera
-  const a = trail[i], b = trail[i + 2]; if (!a || !b) return a;
-  const d = Math.hypot(b.x - a.x, b.z - a.z) || 1, t = { x: a.x - (b.z - a.z) / d * 1.5 * side, z: a.z + (b.x - a.x) / d * 1.5 * side };
-  return clearPath(a, t) ? t : a;
-}
 function stepFriends(dt) {
   friends.forEach((f, i) => {
     if (f.root.parent !== scene || f.held || f.fly || f.scene || f.fight) return; if (f.stun > 0) { f.stun -= dt; f.pose = 'fall'; return; }
-    f.dancing = Math.max(0, (f.dancing || 0) - dt);
     if (f.route.length) return followRoute(f, 3, dt);
-    if (g.mode === 'queue') { f.pose = 'idle'; return; }
-    const t = beside(trail.length - 3 - (i >> 1) * 2, (i % 2 ? 1 : -1) * (i > 1 ? 1.8 : 1)), d = f.pos.distanceTo(me.pos);
-    if (d > 25) { const s = i % 2 ? 1 : -1, back = 1.6 + (i >> 1) * 1.2; f.pos.set(me.pos.x + Math.sin(g.yaw) * back + Math.cos(g.yaw) * s, 0, me.pos.z + Math.cos(g.yaw) * back - Math.sin(g.yaw) * s); f.ok = null; return settle(f); }
-    if (t && Math.hypot(t.x - f.pos.x, t.z - f.pos.z) > (f.pose === 'walk' ? .25 : .9) && g.mode === 'walk') walkTo(f, t, d > 7 ? 6.2 : d > 4 ? 4.2 : 2.9, dt);
-    else { f.pose = f.dancing > 0 ? 'dance' : 'idle'; turn(f, Math.atan2(me.pos.x - f.pos.x, me.pos.z - f.pos.z), dt, 4); }
+    if (f.pos.distanceTo(me.pos) > 45 && g.mode === 'walk') { const c = spots.filter(n => { const d = Math.hypot(n.x - me.pos.x, n.z - me.pos.z); return d > 18 && d < 34; }); if (c.length) { const n = pick(c); f.pos.set(n.x, 0, n.z); f.ok = f.goal = null; settle(f); } } // they go about on their own, but never too far to find
+    f.pace = 1.4; f.wait ??= i * 2; stroll(f, dt);
   });
 }
 function fall() { if (g.down > 0) return; g.down = 2.2; audio.sfx('thud'); say('fall'); }
@@ -279,7 +273,7 @@ function board(r, follow) {
   if (!follow) net?.send({ t: 'board', r: r.id });
   r.riding = true; if (r.id === 'coaster') say('golu_out'); else say('board');
   later(() => fade(() => {
-    const group = r.id === 'coaster' ? friends.filter(f => f.name !== 'golu') : friends;
+    const group = friends.filter(f => f.root.parent === scene && !f.held && f.pos.distanceTo(me.pos) < 9 && !(r.id === 'coaster' && f.name === 'golu')); // only those who happen to be here ride along
     if (r.need) hold(null); r.start(); g.ride = r; g.mode = 'ride'; g.hop = false; g.cap = ''; g.look.x = 0; g.look.y = r.dark && !r.film ? .1 : 0; g.outside = false; g.fainted = false; g.said = {}; g.m.breath = 1;
     sitOn(me, r.seats[0]); group.forEach((f, i) => { f.route = []; if (r.seats[i + 1]) sitOn(f, r.seats[i + 1]); });
     if (r.drive) toast('Drive with the move keys');
@@ -517,7 +511,7 @@ function moveCamera(dt) {
   } else if (g.mode === 'ride') {
     me.root.getWorldPosition(head); camera.position.copy(g.ride.view); camera.up.set(0, 1, 0); camera.lookAt(head); fov = clamp(1900 / camera.position.distanceTo(head), 28, 62);
   } else {
-    g.eye += ((g.under ? .9 : me.duck ? 1.1 : 1.6) - g.eye) * (1 - Math.exp(-dt * 10)); const far = g.mode === 'drive' ? 6.4 : 4.2; if (g.cart) { head.set(g.cart.x, 2.1, g.cart.z); fov = 62 + Math.abs(g.cart.v) * 1.1; } else head.set(me.pos.x, g.eye + me.pos.y, me.pos.z);
+    g.eye += ((g.under ? .9 : me.duck ? 1.1 : 1.6) - g.eye) * (1 - Math.exp(-dt * 10)); const far = g.mode === 'drive' ? 6.4 : 4.2; if (g.sprint && me.speed > 6) fov = 72; if (g.cart) { head.set(g.cart.x, 2.1, g.cart.z); fov = 62 + Math.abs(g.cart.v) * 1.1; } else head.set(me.pos.x, g.eye + me.pos.y, me.pos.z);
     const cp = Math.cos(g.pitch); want.set(head.x + Math.sin(g.yaw) * cp * far, head.y + .25 - Math.sin(g.pitch) * far, head.z + Math.cos(g.yaw) * cp * far); want.y = Math.max(want.y, Math.min(.35, head.y - .1)); // looking up: slide along the ground
     const reach = g.mode === 'air' ? far : Math.max(.05, camReach(head, want)) * far; // falling off a ride: stay behind, never inside the car
     g.dist = reach < g.dist ? reach : g.dist + (reach - g.dist) * (1 - Math.exp(-dt * 4)); // in at once, out slowly
@@ -557,6 +551,7 @@ function drawMap() {
   const job = !g.story.m && story.target(); if (job) mark(mc, ...at(job.x, job.z, true), 12, '#d99a00', 'M');
   if (to) mark(mc, ...at(to.x, to.z, true), 13 + pulse * 2, '#d3222f', '!');
   const friend = []; for (const p of pals.values()) { p.root.getWorldPosition(want); friend.push([want.x, want.z]); mark(mc, ...at(want.x, want.z, true), 11, '#b01fd0'); }
+  for (const f of friends) { const p = f.root.parent === scene && at(f.pos.x, f.pos.z); if (p) mark(mc, ...p, 8, '#1769e0', NAMES[f.who][0]); }
   arrow(mc, MID, MID, 17, 0);
   if ($('bigmap').hidden) return;
   bc.drawImage(base, 0, 0); const R = PX * 5;
@@ -605,7 +600,7 @@ const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staf
 const drone = buildDrone(scene, { g, me, heat: n => masti.heat(n), audio, toast });
 const monkeys = buildMonkeys(scene, spots, { g, me, clearPath, settle, holding: () => snackT > 0, drop: () => { snackT = 0; snack.removeFromParent(); }, audio, say, toast, score, event: k => masti.event(k), crowd });
 wheels = startCarts({ g, me, friends, crowd, staff: masti.staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw });
-const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; { const s = Math.floor((g.wanted || 0) + .001); $('stars').textContent = s ? '★'.repeat(s) + '☆'.repeat(5 - s) : ''; } $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
+const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; { const s = Math.floor((g.wanted || 0) + .001); $('stars').textContent = s ? '★'.repeat(s) + '☆'.repeat(5 - s) : ''; } $('breath').style.width = (g.water ? g.air : Math.min(g.m.breath, g.wind ?? 1)) * 100 + '%'; $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
 // Draw everything once while the ticket is printing, so nothing new has to load in the middle of play.
 { const back = []; scene.traverse(o => { back.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); for (const [o, v, f] of back) { o.visible = v; o.frustumCulled = f; } photo(); }
 

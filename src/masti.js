@@ -138,7 +138,7 @@ export function startMasti(c) {
         else if ((g.mode === 'walk' && d < (p.ride ? 1.7 : 1.05) || g.mode === 'drive' && d < 2.3 && Math.abs(g.cart.v) < 2) && !g.water && Math.abs(me.pos.y - p.pos.y) < 1.4) { caught(p); }
         else {
           if ((k.think -= dt) < 0) { k.think = .25; k.go = clearPath(p.pos, me.pos, .3) ? null : [...trail].reverse().find(t => clearPath(p.pos, t, .3)) || k.aim; }
-          const to = outside() ? k.go || me.pos : k.aim, x = p.pos.x, z = p.pos.z; if (to && d > .9) walkTo(p, to, p.ride ? 8.2 : 4.8 + stars5() * .12, dt); else p.pose = 'idle';
+          const to = outside() ? k.go || me.pos : k.aim, x = p.pos.x, z = p.pos.z; if (to && d > .9) walkTo(p, to, p.ride ? 8.2 : 5.3 + stars5() * .15, dt); else p.pose = 'idle';
           if (floorAt(p.pos.x, p.pos.z, p.pos.y) < -.25) { p.pos.x = x; p.pos.z = z; p.pose = 'idle'; } // staff stay out of the pools
         }
       } else if (stars5() && sees(p, 18, true)) { chase(p); audio.sfx('whistle');
