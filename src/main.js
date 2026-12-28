@@ -51,7 +51,6 @@ const everyone = [];
 const spawn = (look, x, z, yaw = 0, name) => { const p = new Person(look); p.name = name; p.who = look.kind || name; p.yaw = yaw; p.root.rotation.y = yaw; p.pos.set(x, 0, z); scene.add(p.root); everyone.push(p); return p; };
 const pick = a => a[Math.random() * a.length | 0];
 const me = spawn(LOOKS.player, 0, 64, Math.PI, 'player');
-new ResizeObserver(() => $('menu').style.setProperty('--th', $('ticket').offsetHeight + 'px')).observe($('ticket')); // the logo takes the room the ticket leaves
 const friends = ['golu', 'pintu', 'lala', 'bablu'].map((n, i) => { const f = spawn(LOOKS[n], -3 + i * 2, 66, Math.PI, n); f.route = []; return f; });
 const guard = spawn(LOOKS.guard, 4.2, 41.6, 0, 'guard'); circles.push({ x: 4.2, z: 41.6, r: .3, rz: .3, h: 1.8 });
 spawn(LOOKS.clerk, -14, 45.02, 0, 'clerk').pos.z = 44.2; spawn(LOOKS.nimbu, STALL.x, STALL.z - 1.35, 0, 'nimbu'); circles.push({ x: STALL.x, z: STALL.z - 1.35, r: .3, rz: .3, h: 1.8 });
@@ -613,12 +612,12 @@ extras = startExtras({ g, me, friends, crowd, everyone, scene, spots, rides, say
 let hero = 0;
 const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); g.story.wearCrown(); extras?.dress(); saved('hero', i); };
 { // a small portrait of everyone you can be, drawn with the game's own renderer
-  const set = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 3 / 4, .1, 10), key = new THREE.DirectionalLight('#fff', 4.5), size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), mine = HEROES[+saved('hero')] ? +saved('hero') : 0;
+  const set = new THREE.Scene(), cam = new THREE.PerspectiveCamera(17, 3 / 4, .1, 10), key = new THREE.DirectionalLight('#fff', 4.5), size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), mine = HEROES[+saved('hero')] ? +saved('hero') : 0;
   set.environment = scene.environment; set.environmentIntensity = 1.8; set.background = new THREE.Color('#9fd0ea'); key.position.set(.6, .6, 3); set.add(key); renderer.setPixelRatio(1); renderer.setSize(120, 160, false);
   HEROES.forEach((look, i) => {
-    const p = new Person(look); p.detail(true); for (let k = 0; k < 6; k++) p.update(.2, 0); set.add(p.root); const y = p.model.joints[2].y; cam.position.set(.35, y, 2); cam.lookAt(0, y - .06, 0); renderer.render(set, cam); set.remove(p.root);
+    const p = new Person(look); p.detail(true); for (let k = 0; k < 6; k++) p.update(.2, 0); set.add(p.root); const y = p.model.joints[2].y; cam.position.set(.35, y, 2); cam.lookAt(0, y + .01, 0); renderer.render(set, cam); set.remove(p.root);
     const label = document.createElement('label'), radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'hero', checked: i === mine }), pic = Object.assign(document.createElement('canvas'), { width: 120, height: 160 });
-    pic.getContext('2d').drawImage(renderer.domElement, 0, 0); radio.setAttribute('aria-label', look.label); radio.onchange = () => setHero(i); label.append(radio, pic); $('heroes').append(label);
+    pic.getContext('2d').drawImage(renderer.domElement, 0, 0); radio.setAttribute('aria-label', look.label); radio.onchange = () => setHero(i); label.append(radio, pic); $('row').append(label); if (i === mine) requestAnimationFrame(() => label.scrollIntoView({ block: 'nearest', inline: 'center' }));
   });
   renderer.setPixelRatio(pr); renderer.setSize(size.x, size.y, false); setHero(HEROES[mine] ? mine : 0);
 }
@@ -651,7 +650,8 @@ function loop(now) {
     sun.target.position.set(0, 0, -40); sun.position.copy(sun.target.position).addScaledVector(sunDir, 85);
     animate(dt); for (const r of rides) { r.update(dt, false); for (const p of r.riders) if (p) p.update(dt, t); } crowd.forEach(p => stroll(p, dt)); everyone.forEach(p => p.update(dt, t));
   }
-  const inside = g.mode === 'ride' && !!g.ride.dark, w = weather(camera, inside && (g.ride.light || .1), skyTime); audio.setRain(g.on ? w.rain * (inside ? .2 : 1) : 0);
+  const inside = g.mode === 'ride' && !!g.ride.dark, w = weather(camera, inside && (g.ride.light || .1), skyTime ?? (time > 0 ? undefined : 60)); // the front screen is always sunny
+  audio.setRain(g.on ? w.rain * (inside ? .2 : 1) : 0);
   jets.step(dt, now / 1000, w.lamp > .5, camera); night(dt, now / 1000, w, camera, g.on && !inside); if (g.on && w.lamp > .5 !== dark) { dark = w.lamp > .5; toast(dark ? 'Night in the park. Look up!' : 'Good morning!'); }
   if (g.on && w.rain > .3 !== raining) { raining = w.rain > .3; toast(raining ? 'It is raining!' : 'The rain stopped'); }
   if (g.on && w.rain > .6 && Math.random() < dt / 22) audio.sfx('thunder');
@@ -670,18 +670,18 @@ const start = () => {
   g.on = true; hud(); document.activeElement?.blur(); if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); // without lock, dragging works
 };
 const tear = () => { if (time > 0) return start(); $('ticket').classList.add('torn'); audio.startAudio(); audio.sfx('tear'); setTimeout(() => { start(); $('ticket').classList.remove('torn'); }, 620); };
-const pause = () => { if (!g.on) return; bigMap(false); g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('stubsmall').textContent = 'game is paused'; $('menu').classList.remove('off'); };
-$('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Tear'; $('stubsmall').textContent = 'to enter the park';
-$('best').textContent = best ? 'Best score: ' + best : 'First visit';
-if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); saved('samosa', '[]'); saved('wear', '{}'); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/10, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
+const pause = () => { if (!g.on) return; bigMap(false); g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('menu').classList.remove('off'); };
+$('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Play';
+$('best').textContent = best ? 'Best score: ' + best : '';
+if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); saved('samosa', '[]'); saved('wear', '{}'); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/12, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
 const NOTICES = ['One blue slipper, left foot only, found near the lake.', 'Hold your cap on the coaster. Yesterday’s cap is still in a tree.', 'Please use the dustbin when you feel sick. It is hungry.', 'The lemon water contains lemon. We checked twice.', 'If you jump off a ride, the park will not catch you.', 'The bear has danced since morning. Please clap.', 'Twenty golden samosas are hidden in the park. Who hides samosas?', 'Overheard at the gate: type NAACHO in the code box.', 'Keep an eye on your wallet near the fountain.'];
 let nt = 0; const notice = () => { $('notice').textContent = NOTICES[nt++ % NOTICES.length]; }; notice(); setInterval(() => { if (!g.on) notice(); }, 6000);
 const photoBooth = startPhoto({ g, me, friends, scene, renderer, camera, audio, score, $, night: () => dark, lock: () => { if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); } }); $('photobtn').onclick = () => photoBooth.snap();
 $('cheat').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { $('cheatsay').textContent = extras.cheat(e.target.value); e.target.value = ''; } };
-// ---------- main screen panels: open on a big screen, buttons with a sliding sheet on a small one ----------
-const SMALL = matchMedia('(max-width:900px),(max-height:620px)'), sheets = [$('side'), $('mp')], shut = () => { if (SMALL.matches) sheets.forEach(d => { d.open = false; }); };
-shut(); SMALL.onchange = () => sheets.forEach(d => { d.open = !SMALL.matches; });
-$('menu').addEventListener('click', e => { if (e.target.closest('.shut') || !e.target.closest('details')) shut(); });
+// ---------- main screen: Controls and Friends slide in from the side ----------
+const sheets = [$('side'), $('mp')], shut = () => sheets.forEach(d => { d.open = false; });
+$('menu').addEventListener('click', e => { if (e.target.closest('.shut') || !e.target.closest('.tab')) shut(); });
+addEventListener('keydown', e => { if (e.code === 'Escape' && !g.on) shut(); });
 if ($('code').value) $('mp').open = true; // came from a friend's link
 document.addEventListener('pointerlockchange', () => { const was = locked; locked = !!document.pointerLockElement; if (was && !locked && !g.freePointer) pause(); });
 addEventListener('blur', pause);
