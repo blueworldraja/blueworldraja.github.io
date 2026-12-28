@@ -193,7 +193,7 @@ export function buildWorld(scene) {
     for (let x = x0 + 2.5; x < x1 - 1.5; x += trees) for (let z = z0 + 2.5; z < z1 - 1.5; z += trees) (rnd() > .25 ? tree : palm)(x + rnd() * 1.6, z + rnd() * 1.6, .8 + rnd() * .5);
     b.use('leaf'); for (let i = 0; i < w * d / 7; i++) { const x = x0 + .7 + rnd() * (w - 1.4), z = rnd() > .5 ? z0 + .7 : z1 - .7; b.add(card.clone().scale(.6, .5, 1).rotateY(rnd() * 6), ['#fff', '#e9ffd0'][i % 2], x, .28, z); if (i % 2) b.use('plain').add(new THREE.IcosahedronGeometry(.07, 0), ['#e23a58', '#f6c23a', '#fff', '#c060d8'][i % 4 + (i >> 2) % 1], x, .52, z).use('leaf'); }
   };
-  for (const r of [[-128, 33.4, -12, 37.2], [12, 28, 28, 37], [-139, -76, -134, 36], [-118, -60, -94, -44], [-60, 52, -22, 69], [22, 52, 60, 69], [-76, -74, -58, -50], [48, -100, 62, -66]]) lawn(...r);
+  for (const r of [[-128, 33.4, -12, 37.2], [12, 28, 28, 37], [-139, -76, -134, 36], [-118, -60, -94, -44], [-60, 52, -22, 69], [22, 52, 60, 69], [-76, -74, -58, -50], [51, -73, 62, -66]]) lawn(...r);
   hedge(-9.6, -11, -9, 1); hedge(9, -11, 9.6, -2); hedge(-128, 37.6, -12, 38.6, 1.1); hedge(12, 37.6, 56, 38.6, 1.1);
 
   // ---------- park wall and railings ----------
@@ -253,14 +253,14 @@ export function buildWorld(scene) {
     tower(0, -1, 14, 9, 1.5); b.use('stone').box('#d6b0a4', 5, 7.4, 1, X, 4.4, Z + 5.8).use('plain').box('#2a1c14', 2.6, 4, .2, X, 2.9, Z + 6.36).cyl('#2a1c14', 1.3, 1.3, .2, X, 4.9, Z + 6.36, 24, Math.PI / 2);
     b.use('glass'); for (let i = -3; i <= 3; i++) if (i) b.box('#1d3950', .8, 1.7, .1, X + i * 2.2, 8.2, Z + 3.56); }
 
-  // ---------- tower bridge over the walkway ----------
-  for (const s of [-1, 1]) { const X = -14 + s * 4.6, Z = -70; box(X - 1.5, Z - 1.5, X + 1.5, Z + 1.5, 12); b.use('stone').box('#f0dcc0', 3, 11, 3, X, 5.5, Z).use('path').box('#fff', 3.3, .3, 3.3, X, 7, Z).box('#fff', 3.4, .4, 3.4, X, 11, Z).use('metal').add(new THREE.CylinderGeometry(.05, 1.7, 3.4, 4), '#5c7f96', X, 12.9, Z, 0, Math.PI / 4); for (const a of [-1, 1]) for (const c of [-1, 1]) b.use('stone').cyl('#f0dcc0', .32, .32, 1.8, X + a * 1.35, 12, Z + c * 1.35, 10).use('metal').cyl('#5c7f96', .02, .42, 1.2, X + a * 1.35, 13.5, Z + c * 1.35, 10); b.use('glass').box('#1d3950', 1.1, 2.2, .1, X, 8.8, Z + 1.52).box('#1d3950', 1.1, 2, .1, X, 4.6, Z + 1.52); }
-  b.use('metal').box('#3d86c6', 6.4, .5, 1.4, -14, 9.6, -70).box('#3d86c6', 6.4, .3, 1.4, -14, 7.9, -70); for (let i = -2; i <= 2; i++) b.beam('#e9eef2', [-14 + i * 1.3 - .6, 8, -69.4], [-14 + i * 1.3 + .6, 9.4, -69.4], .06);
-  scene.add(sign(['TOWER BRIDGE'], 4.4, .8, '#0b3d91', '#fff', -14, 7.2, -69.2));
+  // ---------- London bridge at the top of the shopping street ----------
+  for (const s of [-1, 1]) { const X = 36 + s * 4.6, Z = -64; box(X - 1.5, Z - 1.5, X + 1.5, Z + 1.5, 12); b.use('stone').box('#f0dcc0', 3, 11, 3, X, 5.5, Z).use('path').box('#fff', 3.3, .3, 3.3, X, 7, Z).box('#fff', 3.4, .4, 3.4, X, 11, Z).use('metal').add(new THREE.CylinderGeometry(.05, 1.7, 3.4, 4), '#5c7f96', X, 12.9, Z, 0, Math.PI / 4); for (const a of [-1, 1]) for (const c of [-1, 1]) b.use('stone').cyl('#f0dcc0', .32, .32, 1.8, X + a * 1.35, 12, Z + c * 1.35, 10).use('metal').cyl('#5c7f96', .02, .42, 1.2, X + a * 1.35, 13.5, Z + c * 1.35, 10); b.use('glass').box('#1d3950', 1.1, 2.2, .1, X, 8.8, Z + 1.52).box('#1d3950', 1.1, 2, .1, X, 4.6, Z + 1.52); }
+  b.use('metal').box('#3d86c6', 6.4, .5, 1.4, 36, 9.6, -64).box('#3d86c6', 6.4, .3, 1.4, 36, 7.9, -64); for (let i = -2; i <= 2; i++) b.beam('#e9eef2', [36 + i * 1.3 - .6, 8, -63.4], [36 + i * 1.3 + .6, 9.4, -63.4], .06);
+  scene.add(sign(['LONDON BRIDGE'], 4.4, .8, '#0b3d91', '#fff', 36, 7.2, -63.2));
 
   // ---------- pyramid ----------
-  box(-64, -20, -46, -2, 9); b.use('stone'); for (let i = 0; i < 10; i++) b.box(i % 2 ? '#ecc98c' : '#e2b974', 17.6 - i * 1.75, 1, 17.6 - i * 1.75, -55, .5 + i, -11);
-  b.use('plain').box('#2a1c10', 2.2, 2.8, .3, -55, 1.4, -2.15); scene.add(sign(['EGYPT'], 3.4, .8, '#7a4a12', '#ffe9b0', -55, 3.5, -1.95));
+  box(-74, -47, -56, -29, 9); b.use('stone'); for (let i = 0; i < 10; i++) b.box(i % 2 ? '#ecc98c' : '#e2b974', 17.6 - i * 1.75, 1, 17.6 - i * 1.75, -65, .5 + i, -38);
+  b.use('plain').box('#2a1c10', 2.2, 2.8, .3, -65, 1.4, -29.15); scene.add(sign(['EGYPT'], 3.4, .8, '#7a4a12', '#ffe9b0', -65, 3.5, -28.95));
 
   // ---------- red fort ----------
   box(-76, -100, -54, -80, 8); b.use('stone').box('#d07a58', 22, 5.4, 20, -65, 2.7, -90); for (const [x, z] of [[-76, -100], [-54, -100], [-76, -80], [-54, -80]]) { circle(x, z, 2.5, 8); b.cyl('#c56c4a', 2.3, 2.6, 7.5, x, 3.75, z, 20); for (let i = 0; i < 10; i++) b.box('#c56c4a', .8, .8, .5, x + Math.cos(i * .628) * 2.1, 7.8, z + Math.sin(i * .628) * 2.1, 0, -i * .628 + 1.57); }
@@ -268,7 +268,7 @@ export function buildWorld(scene) {
 
   // ---------- glass dome hall ----------
   { const X = 40, Z = 10; circle(X, Z, 11.4, 9); b.use('stone').cyl('#efe2cd', 11.3, 11.5, .8, X, .4, Z, 48).use('glass').cyl('#5fa8c8', 10.6, 10.6, 6, X, 3.8, Z, 48).use('wall').cyl('#fff', 11.6, 11.2, .8, X, 7.1, Z, 48).use('metal').add(new THREE.SphereGeometry(6, 32, 12, 0, 6.3, 0, 1.5).scale(1, .62, 1), '#1c5fc0', X, 7.4, Z).cyl('#eef2f5', .06, .1, 3, X, 12.4, Z);
-    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; b.box('#f4f7f9', .16, 6, .16, X + Math.cos(a) * 10.7, 3.8, Z + Math.sin(a) * 10.7, 0, -a); } scene.add(sign(['AQUARIA RESTAURANT'], 6, .8, '#0b3d91', '#fff', X - 11.9, 7.1, Z, -Math.PI / 2)); }
+    for (let i = 0; i < 24; i++) { const a = i / 24 * 6.283; b.box('#f4f7f9', .16, 6, .16, X + Math.cos(a) * 10.7, 3.8, Z + Math.sin(a) * 10.7, 0, -a); } scene.add(sign(['INDOOR PARK'], 6, .8, '#0b3d91', '#fff', X - 11.9, 7.1, Z, -Math.PI / 2)); }
 
   // ---------- pagoda ----------
   box(31.6, -34.4, 40.4, -25.6, 9); for (let i = 0; i < 3; i++) { const w = 6.4 - i * 1.5, y = i * 3.5; b.use('wall').box('#c23a2c', w, 2.6, w, 36, 1.5 + y, -30).use('metal'); for (const a of [-1, 1]) for (const c of [-1, 1]) b.cyl('#e0a92a', .13, .13, 2.7, 36 + a * (w / 2 + .5), 1.5 + y, -30 + c * (w / 2 + .5), 8); b.use('roof').add(new THREE.CylinderGeometry(w * .42, w * .98, 1.1, 4), '#4f9a72', 36, 3.35 + y, -30, 0, Math.PI / 4); }

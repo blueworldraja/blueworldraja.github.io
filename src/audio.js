@@ -11,7 +11,7 @@ export function startAudio() {
   wind = noise('bandpass', 500, .6); crowd = noise('bandpass', 420, 1.4); crowd.g.gain.value = .035;
   rain = noise('highpass', 1800, .3);
   tune();
-  (async () => { for (const l of Object.values(LINES).flat()) if (!await clip(l.id)) return; })(); // none recorded yet: stop at the first miss
+  (async () => { for (const l of Object.values(LINES).flat()) if (l.spice < 2) await clip(l.id); })(); // the adult lines load only when they are spoken
 }
 function noise(type, freq, q, stop, out = master) {
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -192,16 +192,10 @@ export function show(theme, stage = 0, vol = 1) { // called every frame; theme =
 let motorO, motorG; // hum of the battery cart
 export function motor(v) { if (!ctx) return; if (!motorO) { if (!v) return; const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700; motorO = ctx.createOscillator(); motorO.type = 'sawtooth'; motorG = ctx.createGain(); motorG.gain.value = 0; motorO.connect(f).connect(motorG).connect(master); motorO.start(); } motorO.frequency.setTargetAtTime(48 + v * 23, ctx.currentTime, .08); motorG.gain.setTargetAtTime(v ? .02 + Math.min(v, 9) * .006 : 0, ctx.currentTime, .1); }
 export function setMusic(v) { if (ctx) music.gain.setTargetAtTime(v, ctx.currentTime, .4); }
-export function toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : LOUD; if (muted) { talkingNow?.stop(); globalThis.speechSynthesis?.cancel(); } return muted; }
+export function toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : LOUD; if (muted) { talkingNow?.stop(); } return muted; }
 
 // Only the better voices can take a pitch change; the basic ones start to lisp, so they stay plain and a bit slow.
-const VOICE = { golu: [1.1, 1.05], pintu: [1.03, 1.08], lala: [.96, 1], bablu: [.92, 1.02], guard: [.88, .95], clerk: [.95, 1], nimbu: [1, 1.02], uncle: [.9, .93], aunty: [1.06, 1], ladka: [1.05, 1.05], player: [1, 1] };
-const GOOD = /natural|premium|enhanced|google|online/i, MEN = /rishi|aman|madhur|hemant|prabhat|ravi|\bmale\b/i;
 // Women speak with a Hindi woman's voice. Men need a man's voice: a Hindi one, else an Indian English one reading the Roman text, else subtitles only.
-export function pickVoice(voices, who) {
-  const man = who !== 'aunty' && who !== 'didi', good = l => l.sort((a, b) => GOOD.test(b.name) - GOOD.test(a.name))[0], fit = re => good(voices.filter(v => re.test(v.lang) && MEN.test(v.name) === man));
-  return fit(/^hi/i) || (man ? fit(/^en.IN/i) : undefined);
-}
 // A comic sound right after some lines.
 const PUNCH = { pant: 'laugh', laugh: 'laugh', taana: 'laugh', escape: 'laugh', fall: 'boing', after_ok: 'boing', faint: 'fail', fair_lose: 'fail', mission_fail: 'fail', dare_fail: 'fail', lost_fight: 'fail', line_caught: 'drama', caught: 'drama', thief: 'drama', frisk: 'drama', cart_crash: 'scratch', ko: 'bell', miss: 'cricket', dead: 'cricket', win: 'dhol', fair_win: 'dhol', mission_win: 'dhol', dare_win: 'dhol', dance: 'dhol', intro: 'dhol', holi: 'dhol', chatter: 'rim', reply: 'rim', ticket: 'rim', selfie: 'rim', shop: 'rim', style: 'rim' };
 const punchline = id => { const s = PUNCH[id.replace(/(_\d+)?(_f)?$/, '')]; if (s) sfx(s); };
@@ -210,17 +204,7 @@ const clips = {}; let talkingNow;
 const clip = id => clips[id] ??= fetch(`./assets/voice/${id}.mp3`).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => ctx.decodeAudioData(b)).catch(() => null);
 export async function speak(line, done, side = 0, far = 0) { // side: -1 left to 1 right; far: metres away
   const b = ctx && !muted && await clip(line.id);
-  if (!b || muted) return speakDevice(line, done);
+  if (!b || muted) return setTimeout(done, 1200 + line.ro.length * 48); // no recording: subtitles only, never a robot voice
   talkingNow = ctx.createBufferSource(); talkingNow.buffer = b; const v = ctx.createGain(), p = ctx.createStereoPanner(); v.gain.value = Math.max(.6, Math.min(1, 1.2 - far / 50)); p.pan.value = side * .7; talkingNow.connect(v).connect(p).connect(voice); duck(true);
   talkingNow.onended = () => { talkingNow = null; duck(false); punchline(line.id); done(); }; talkingNow.start();
-}
-function speakDevice(line, done) {
-  const v = pickVoice(globalThis.speechSynthesis?.getVoices() || [], line.who);
-  if (!v || muted) return setTimeout(done, 1200 + line.ro.length * 48); // subtitles only
-  const u = new SpeechSynthesisUtterance(/^hi/i.test(v.lang) ? line.hi : line.ro);
-  u.voice = v; u.lang = v.lang; [u.pitch, u.rate] = GOOD.test(v.name) && VOICE[line.who] || [1, .88]; duck(true);
-  let over = false; const end = () => { if (!over) { over = true; clearTimeout(t); duck(false); done(); } };
-  const t = setTimeout(end, 9000); // some browsers never fire onend
-  u.onend = u.onerror = end;
-  speechSynthesis.speak(u);
 }

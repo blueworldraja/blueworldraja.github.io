@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildWorld, drawLogo, BINS, BENCHES, STALL, BOUNDS, POOLS, LAKES, floorAt } from './world.js';
+import { Batch, sign, buildWorld, drawLogo, BINS, BENCHES, STALL, BOUNDS, POOLS, LAKES, floorAt } from './world.js';
 import { buildRides, YARDS } from './rides.js';
 import { buildMore, ZONES, LAND, RACKS } from './more.js';
 import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
@@ -18,6 +18,7 @@ import { startPhoto } from './photo.js';
 import { startExtras } from './extras.js';
 import { startStory } from './story.js';
 import { buildFair, startFair, STALLS } from './fair.js';
+import { buildDress, startDress, COUNTER, CROWD_AT } from './dress.js';
 import { buildCarts, startCarts, model as cartModel } from './cart.js';
 import { buildDecor, CARTS, BALLOONS } from './decor.js';
 import { buildMasti, startMasti, PAAN } from './masti.js';
@@ -40,7 +41,11 @@ addEventListener('resize', resize); resize();
 { const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
 await loadPeople(k => { $('stub').style.setProperty('--load', k); });
 const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
-buildMasti(scene); buildFair(scene, rides); buildDecor(scene, rides); const carts = buildCarts(scene), traffic = buildTraffic(scene, TOUCH);
+const DRINKS = { x: 4.6, z: 33.5 }; // the mango drink table just inside the gate
+{ const { x, z } = DRINKS, b = new Batch('wood').box('#fff', 2.6, .08, 1, x, .92, z); for (const X of [-1.2, 1.2]) for (const Z of [-.4, .4]) b.box('#8a6a50', .07, .9, .07, x + X, .45, z + Z); b.use('plain').box('#ffb400', 2.64, .5, .03, x, .7, z + .52).box('#1f8a3b', 2.64, .1, .035, x, .46, z + .52);
+  for (let i = 0; i < 27; i++) b.box('#ffb400', .075, .13, .05, x - 1.05 + (i % 9) * .19, 1.03, z - .3 + (i / 9 | 0) * .2).box('#1f8a3b', .077, .035, .052, x - 1.05 + (i % 9) * .19, .985, z - .3 + (i / 9 | 0) * .2).box('#fff', .008, .08, .008, x - 1.05 + (i % 9) * .19, 1.13, z - .3 + (i / 9 | 0) * .2); b.box('#2f6fc4', .5, .36, .4, x + .95, 1.14, z);
+  box(x - 1.3, z - .5, x + 1.3, z + .5, 1.1); scene.add(b.mesh(), sign(['COLD MANGO DRINK', 'free with your band'], 2.4, .44, '#1f8a3b', '#fff', x, .74, z + .56)); }
+buildDress(scene); buildMasti(scene); buildFair(scene, rides); buildDecor(scene, rides); const carts = buildCarts(scene), traffic = buildTraffic(scene, TOUCH);
 const weather = buildWeather(scene, sun, TOUCH), night = buildNight(scene, rides, TOUCH, n => audio.sfx(n)); let raining = false, dark = false, skyTime;
 const ALL = [...rides, ...ZONES]; // everything that counts as visited
 const gateBar = rail(-4.9, 39.7, 4.9, 40.3);
@@ -59,6 +64,8 @@ spawn(LOOKS.clerk, -14, 45.02, 0, 'clerk').pos.z = 44.2; spawn(LOOKS.nimbu, STAL
 for (const [i, c] of CARTS.entries()) { const men = CROWD.filter(c => c.kind !== 'aunty'), p = spawn(men[(i * 4 + 1) % men.length], c.x + .45, c.z - 1.15, 0, 'vendor'); c.man = p; }
 for (const [i, s] of STALLS.entries()) { const men = CROWD.filter(c => c.kind !== 'aunty'), x = s.x + (s.id === 'bell' ? 1.5 : s.id === 'cricket' ? 2.9 : 1.85), z = s.z + (s.id === 'bell' ? -.4 : s.id === 'cricket' ? .6 : -.75); spawn(men[(i * 3 + 2) % men.length], x, z, 0, 'vendor'); circles.push({ x, z, r: .3, rz: .3, h: 1.8 }); }
 for (const [i, [x, z, r]] of BENCHES.entries()) if (i % 2 && (!TOUCH || i % 4 === 1)) for (const s of [-.45, .45]) { const p = spawn(CROWD[(i * 5 + (s > 0 ? 3 : 0)) % CROWD.length], x + Math.cos(r) * s, z - Math.sin(r) * s, r, 'vendor'); p.pos.y = -.36; p.held = true; p.pose = 'sit'; } // people resting
+const server = spawn(CROWD[0], DRINKS.x, DRINKS.z - .95, 0, 'vendor'); server.who = 'frooti'; spawn(LOOKS.clerk, COUNTER.x, COUNTER.z - 2.4, 0, 'vendor').who = 'dress'; for (const { x, z } of [DRINKS, { x: COUNTER.x, z: COUNTER.z - 1.45 }]) circles.push({ x, z: z - .95, r: .3, rz: .3, h: 1.8 });
+for (const [i, [x, z]] of CROWD_AT.entries()) { const p = spawn(CROWD[[2, 5, 0, 9][i]], x, z, Math.PI, 'vendor'); p.jostle = i; } // the scrum at the dress counter
 const slotZ = i => 46.2 + i * .98, SLOTS = 7;
 const queue = Array.from({ length: SLOTS }, (_, i) => { const p = spawn(CROWD[(i * 3 + 5) % CROWD.length], -14, slotZ(i), Math.PI); p.route = []; return p; });
 
@@ -83,17 +90,19 @@ const sitOn = (p, s) => { s.add(p.root); p.root.position.set(0, -.92, 0); p.root
 const standAt = (p, x, z, yaw) => { scene.add(p.root); p.pos.set(x, 0, z); p.yaw = yaw; p.root.rotation.y = yaw; p.pose = 'idle'; p.root.visible = true; };
 
 // ---------- game state ----------
-const g = { on: false, mode: 'walk', money: 1500, points: 0, ticket: false, inside: false, done: new Set(), slot: -1, ride: null, m: newMeters(), yaw: 0, pitch: -.12, look: { x: 0, y: 0 }, outside: false, vel: V(0, 0, 0), dist: 4.2, eye: 1.6, up: 0, busy: false, down: 0, sick: 0, vomitIn: 0, fainted: false, won: false, done2: new Set(), water: null, under: 0, air: 1, carry: null };
+const g = { on: false, said: {}, drank: 0, mode: 'walk', money: 1500, points: 0, ticket: false, inside: false, done: new Set(), slot: -1, ride: null, m: newMeters(), yaw: 0, pitch: -.12, look: { x: 0, y: 0 }, outside: false, vel: V(0, 0, 0), dist: 4.2, eye: 1.6, up: 0, busy: false, down: 0, sick: 0, vomitIn: 0, fainted: false, won: false, done2: new Set(), water: null, under: 0, air: 1, carry: null };
 const stick = { x: 0, y: 0, on: false }, keys = {}, trail = [];
 
-let masti = null, wheels = null, fair = null, story = null, extras = null; const camYaw = { t: 0 };
+let masti = null, wheels = null, fair = null, story = null, extras = null, dress = null; const camYaw = { t: 0 };
 const recent = []; let talking = false; const waiting = [];
-const NAMES = { golu: 'Golu', pintu: 'Pintu', lala: 'Lala', bablu: 'Bablu', guard: 'Guard', clerk: 'Ticket wala', nimbu: 'Nimbu wala', paan: 'Paan wala', uncle: 'Chacha', aunty: 'Aunty', ladka: 'Launda', player: 'Tum' };
+const NAMES = { golu: 'Golu', pintu: 'Pintu', lala: 'Lala', bablu: 'Bablu', guard: 'Guard', clerk: 'Ticket wala', nimbu: 'Nimbu wala', paan: 'Paan wala', frooti: 'Frooti wala', dress: 'Dress wala', uncle: 'Chacha', aunty: 'Aunty', ladka: 'Launda', player: 'Tum' };
+let spice = 1; // 0 Family, 1 Normal, 2 Adult: never saved, so every visit starts at Normal
+function pickLine(trigger, who) {
+  let c = LINES[trigger].filter(l => (!who || l.who === who) && l.spice <= spice); if (spice === 2 && Math.random() < .8 && c.some(l => l.spice === 2)) c = c.filter(l => l.spice === 2);
+  const fresh = c.filter(l => !recent.includes(l)); return pick(fresh.length ? fresh : c);
+}
 function say(trigger, who, now) {
-  let c = LINES[trigger].filter(l => (!who || l.who === who) && ($('spice').checked || !l.spice));
-  c = c.filter(l => !recent.includes(l)).length ? c.filter(l => !recent.includes(l)) : c;
-  if (!c.length) return;
-  const l = pick(c); recent.push(l); if (recent.length > 14) recent.shift();
+  const l = pickLine(trigger, who); if (!l) return; recent.push(l); if (recent.length > 14) recent.shift();
   if (now) waiting.length = 0;
   if (waiting.length < 2) waiting.push(l);
   if (!talking) nextLine();
@@ -379,13 +388,14 @@ function action() {
   if (g.mode === 'sit') return ['Stand up', () => { const b = g.bench; standAt(me, b[0] + Math.sin(b[2]) * .95, b[1] + Math.cos(b[2]) * .95, b[2]); g.mode = 'walk'; }];
   if (g.mode === 'walk' && near(traffic.cow.x, traffic.cow.z, 2.1)) return ['Feed the cow ₹10', () => { if (time < (g.moo || 0)) return; g.moo = time + 3; if (g.money < 10) { audio.sfx('no'); return toast('Not enough money'); } g.money -= 10; audio.sfx('moo'); score(10, 'Gau mata is happy'); }];
   const colour = holi.action(); if (colour) return colour;
-  const fun = extras.action(near) || story.action(near) || fair.action(near) || wheels.action(near) || masti.action(near); if (fun) return fun;
+  const fun = dress.action() || extras.action(near) || story.action(near) || fair.action(near) || wheels.action(near) || masti.action(near); if (fun) return fun;
   if (g.mode !== 'walk') return null;
+  if (g.inside && near(DRINKS.x, DRINKS.z + 1.2, 1.9)) return band.parent ? [g.drank ? 'One more mango drink ₹20' : 'Take your free mango drink', () => { if (g.drank) { if (g.money < 20) { audio.sfx('no'); return toast('Not enough money'); } g.money -= 20; audio.sfx('coin'); hud(); } say('frooti_take', null, true); act2('drink'); }] : ['Mango drink: band needed', () => { audio.sfx('no'); toast('No band, no free drink'); }];
   if (!g.ticket && near(-14, 55.8, 2.6)) return ['Join the ticket line', () => joinLine()];
   if (!g.ticket && near(-12.4, 46.3, 2.4)) return ['Push in at the counter', () => joinLine(true)];
   if (!g.inside && near(0, 41, 4.4) && me.pos.z > 40) return ['Show ticket to the guard', () => {
     if (!g.ticket) { audio.sfx('no'); return say('gate_no', null, true); }
-    if (!masti.gate()) return; g.inside = true; boxes.splice(boxes.indexOf(gateBar), 1); say('gate_ok', null, true); later(() => say('park_in'), 3); hud();
+    if (!masti.gate()) return; g.inside = true; boxes.splice(boxes.indexOf(gateBar), 1); act2('band'); say('gate_band', null, true); hud();
   }];
   for (const r of rides) if (near(r.door.x, r.door.z, 2.8) && me.pos.y < 2 || r.top && near(r.top.x, r.top.z, 2.2) && Math.abs(me.pos.y - r.top.y) < 1) return r.need && g.item !== r.need ? [`Take a ${r.need} first`, () => { audio.sfx('no'); toast(`Get a ${r.need} from the yellow ${r.need.toUpperCase()}S stand`); }] : ['Ride ' + r.name, () => board(r)];
   if (near(STALL.x, STALL.z + 1.6, 1.9)) return ['Buy lemon water ₹30', () => { if (g.money < 30) return say('nimbu_poor'); g.money -= 30; audio.sfx('coin'); g.m.dizzy = Math.max(0, g.m.dizzy - 45); g.vomitIn = 0; say('nimbu', null, true); hud(); }];
@@ -400,20 +410,39 @@ function action() {
 const bunch = new THREE.Group(), snack = new THREE.Group(); bunch.position.set(.42, 1.15, .1); me.root.add(bunch); let snackT = 0;
 { const string = new THREE.LineBasicMaterial({ color: '#f4f4f4' }), ball = new THREE.SphereGeometry(.23, 14, 12).scale(1, 1.2, 1); for (let i = 0; i < 6; i++) { const a = i * 1.047, x = Math.cos(a) * .24, y = 1.65 + (i % 2) * .28, z = Math.sin(a) * .24, o = new THREE.Group(), b = new THREE.Mesh(ball, new THREE.MeshStandardMaterial({ color: BALLOONS[i], roughness: .25 })); b.position.set(x, y, z); b.castShadow = true; o.add(b, new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 0, 0), V(x, y - .27, z)]), string)); o.visible = false; bunch.add(o); }
   const m = (g, c) => new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: c, roughness: .8 })), up = (o, y) => { o.position.y = y; return o; };
-  snack.userData = { candy: [m(new THREE.CylinderGeometry(.012, .012, .3, 5), '#fff'), up(m(new THREE.IcosahedronGeometry(.13, 1), '#ff9ccb'), .2)], kulfi: [m(new THREE.CylinderGeometry(.01, .01, .16, 5), '#e8d2a0'), up(m(new THREE.CylinderGeometry(.03, .045, .16, 10), '#f3e3b4'), .13)], corn: [m(new THREE.CylinderGeometry(.045, .03, .26, 8), '#ffd447')], golgappa: [m(new THREE.SphereGeometry(.05, 8, 6), '#dca04a')] };
+  snack.userData = { candy: [m(new THREE.CylinderGeometry(.012, .012, .3, 5), '#fff'), up(m(new THREE.IcosahedronGeometry(.13, 1), '#ff9ccb'), .2)], kulfi: [m(new THREE.CylinderGeometry(.01, .01, .16, 5), '#e8d2a0'), up(m(new THREE.CylinderGeometry(.03, .045, .16, 10), '#f3e3b4'), .13)], corn: [m(new THREE.CylinderGeometry(.045, .03, .26, 8), '#ffd447')], golgappa: [m(new THREE.SphereGeometry(.05, 8, 6), '#dca04a')], frooti: [m(new THREE.BoxGeometry(.075, .13, .05), '#ffb400'), up(m(new THREE.BoxGeometry(.077, .035, .052), '#1f8a3b'), -.045), up(m(new THREE.SphereGeometry(.026, 12, 8).scale(1, 1.2, 1.15), '#ff7a00'), .012), up(m(new THREE.CylinderGeometry(.005, .005, .1, 6), '#fff'), .11)] };
   for (const l of Object.values(snack.userData)) snack.add(...l); }
 function setBalloons(n) { g.balloons = n; bunch.children.forEach((b, i) => { b.visible = i < n; }); }
+function inPack(kind) { for (const k in snack.userData) snack.userData[k].forEach(m => { m.visible = k === kind; }); snack.position.set(0, -.3, .04); snack.rotation.x = Math.PI / 2; }
+function inHand(kind, secs) { inPack(kind); me.b.foreR.add(snack); snackT = secs; me.drinkT = 1.6; }
+// ---------- the gate: a paper band on the wrist, then a mango drink picked up from the table ----------
+let scene2 = null; const band = new THREE.Mesh(new THREE.CylinderGeometry(.047, .047, .03, 16, 1, true), new THREE.MeshStandardMaterial({ color: '#ff2f86', emissive: '#ff2f86', emissiveIntensity: .25, roughness: .5, side: THREE.DoubleSide }));
+const act2 = kind => { scene2 = { kind, t: 0 }; g.mode = 'act'; g.vel.set(0, 0, 0); g.hop = false; };
+function stepGate(dt) {
+  for (const p of everyone) if (p.jostle >= 0) p.root.rotation.z = Math.sin(time * 5 + p.jostle * 2) * .05;
+  if (!scene2) return; const drink = scene2.kind === 'drink', t = scene2.t, at = s => t < s && t + dt >= s, k = 1 - Math.exp(-dt * 5), end = drink ? 5.6 : 2.8, who = drink ? server : guard;
+  let d = ((t < end - .8 ? me.yaw + (drink && t < 2 ? -2.4 : .5) : 0) - g.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; g.yaw += d * k; g.pitch += (-.1 - g.pitch) * k; // see it from the front
+  if (t < 1.9) turn(me, Math.atan2(who.pos.x - me.pos.x, who.pos.z - me.pos.z), dt, 8);
+  if (!drink) { if (t < 1.8) me.bandT = .1; if (at(.9)) { band.position.y = -.19; for (const p of friends) p.b.foreL.add(band.clone()); me.b.foreL.add(band); audio.sfx('coin'); toast('Band on. Now get your free drink'); } }
+  else {
+    if (at(.1)) { server.b.foreR.add(snack); inPack('frooti'); } if (t < 1.7) server.aimT = .1; if (t > .8 && t < 1.7) me.bandT = .1; // he picks one up and holds it out
+    if (at(1.7)) { inHand('frooti', 13); me.drinkT = 3.8; audio.sfx('gulp'); g.m.fear = 0; } if (at(3.2)) audio.sfx('gulp');
+  }
+  scene2.t += dt; if (scene2.t < end) return; scene2 = null; g.mode = 'walk'; if (!drink) return void later(() => { if (!g.drank) say('gate_ok'); }, 2);
+  score(20, 'Cold and sweet!'); if (g.drank++) return; say('frooti', null, true); later(() => say('park_in'), 6);
+}
 function buyCart(c) {
   if (g.money < c.cost) { audio.sfx('no'); return toast('Not enough money'); }
   if (c.kind === 'balloon' && g.balloons >= 6) return toast('Your hands are full of balloons');
   g.money -= c.cost; audio.sfx('coin'); c.man.talk = 2; hud(); masti.event('snack'); if (Math.random() < .5) later(() => say('cart'), .4);
   if (c.kind === 'balloon') { setBalloons((g.balloons || 0) + 1); return toast(g.balloons < 3 ? 'Buy more, then jump' : g.balloons < 6 ? 'You jump higher now' : 'Jump and hold Space to float!'); }
-  for (const k in snack.userData) snack.userData[k].forEach(m => { m.visible = k === c.kind; }); me.b.foreR.add(snack); snack.position.set(0, -.27, .04); snack.rotation.x = Math.PI / 2; snackT = 14; me.drinkT = 1.6;
+  inHand(c.kind, 14);
   if (c.kind !== 'golgappa') { g.m.fear = Math.max(0, g.m.fear - 25); g.m.dizzy = Math.max(0, g.m.dizzy - 15); audio.sfx('gulp'); return score(10, 'Yum!'); }
   snackT = 1.2; audio.sfx('gulp'); g.spice = time - (g.spiceT || -99) < 25 ? g.spice + 1 : 1; g.spiceT = time;
   if (g.spice < 7) return score(5 * g.spice, `Golgappa number ${g.spice}`); g.spice = 0; g.m.dizzy = Math.min(78, g.m.dizzy + 45); me.pose = 'shock'; audio.scream(1.1); score(20, 'Too spicy! Get lemon water');
 }
 function stepSnack(dt) {
+  stepGate(dt);
   if (snackT > 0) { snackT -= dt; if (snackT % 3 < dt) me.drinkT = 1.2; if (snackT <= 0) snack.removeFromParent(); }
   if (g.balloons) { bunch.rotation.set(-clamp(me.speed || 0, 0, 6) * .07 + Math.sin(time * 1.7) * .04, 0, Math.cos(time * 1.3) * .05); if (g.water || g.mode === 'ride') { setBalloons(0); toast('Your balloons flew away'); } }
 }
@@ -556,13 +585,14 @@ function drawMap() {
   if ($('bigmap').hidden) return;
   bc.drawImage(base, 0, 0); const R = PX * 5;
   ALL.forEach((r, i) => mark(bc, MX(r.door.x), MZ(r.door.z), R, g.done.has(r.id) ? '#2f9e4a' : '#d3222f', i + 1));
+  mark(bc, MX(COUNTER.x + 3), MZ(COUNTER.z), R, '#0b3d91', 'C'); // costumes and changing rooms
   mark(bc, MX(-14), MZ(50), R, '#0b3d91', '₹'); for (const [x, z] of friend) mark(bc, MX(x), MZ(z), R, '#b01fd0');
   if (to) { bc.strokeStyle = '#ffd84d'; bc.lineWidth = PX * 1.5; bc.beginPath(); bc.arc(MX(to.x), MZ(to.z), R * 1.6 + pulse * PX, 0, 7); bc.stroke(); }
   arrow(bc, MX(X), MZ(Z), PX * 7, -g.yaw);
 }
 function bigMap(open = $('bigmap').hidden) {
   $('bigmap').hidden = !open; if (!open) return;
-  $('biglist').replaceChildren(...ALL.map((r, i) => { const li = document.createElement('li'); li.textContent = r.name; li.value = i + 1; li.className = g.done.has(r.id) ? 'ok' : ''; return li; }));
+  $('biglist').replaceChildren(...ALL.map((r, i) => { const li = document.createElement('li'); li.textContent = r.name; li.value = i + 1; li.className = g.done.has(r.id) ? 'ok' : ''; return li; }), Object.assign(document.createElement('li'), { textContent: 'C. DRESS COUNTER', style: 'list-style:none' }));
 }
 
 // ---------- every panel on the game screen folds away ----------
@@ -582,7 +612,7 @@ function step(dt) {
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepSnack(dt); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); monkeys.step(dt, time); holi.step(dt); drone.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
+  stepSnack(dt); dress.step(); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); monkeys.step(dt, time); holi.step(dt); drone.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.who); }
   animate(dt);
@@ -593,7 +623,7 @@ function step(dt) {
   if (g.cart && wheels.tuned()) audio.setMusic(0); else if (g.mode !== 'ride') audio.setMusic(.7 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(g.ride?.theme ? 0 : .06); hearShow();
 }
 masti = startMasti({ g, me, friends, crowd, everyone, scene, onEvent: k => story?.event(k), netHit: (to, k) => net?.send({ t: 'hit', to, k }), say, toast, score, hud, later, turn, walkTo, stroll, trail, audio, $, TOUCH, pals, spawnStaff: () => { const n = pick(spots); return spawn(LOOKS.guard, n.x, n.z, Math.random() * 6, 'guard'); } });
-fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
+dress = startDress({ g, me, near, audio, say, toast, score, hud, later, $ }); fair = startFair({ g, me, friends, crowd, scene, camera, audio, say, toast, score, hud, later, $, masti });
 buildAds(scene); const jets = buildJets(scene, 0, 14, .8, TOUCH);
 const HOLI_AT = spots.filter(s => ![0, 1, 2, 3, 4, 5, 6, 7].some(i => blocked(s.x + Math.cos(i * .785) * 1.7, s.z + Math.sin(i * .785) * 1.7, .3)) && s.x > 3).sort((a, b) => Math.hypot(a.x - 9, a.z - 20) - Math.hypot(b.x - 9, b.z - 20))[0]; spots.splice(spots.indexOf(HOLI_AT), 1);
 const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staff: masti.staff, chase: p => masti.chase(p), audio, say, toast, score, heat: n => masti.heat(n), blocked, event: k => masti.event(k) });
@@ -679,7 +709,10 @@ let nt = 0; const notice = () => { $('notice').textContent = NOTICES[nt++ % NOTI
 const photoBooth = startPhoto({ g, me, friends, scene, renderer, camera, audio, score, $, night: () => dark, lock: () => { if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); } }); $('photobtn').onclick = () => photoBooth.snap();
 $('cheat').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { $('cheatsay').textContent = extras.cheat(e.target.value); e.target.value = ''; } };
 // ---------- main screen: Controls and Friends slide in from the side ----------
-const sheets = [$('side'), $('mp')], shut = () => sheets.forEach(d => { d.open = false; });
+const setMode = n => { spice = n; $('modename').textContent = ['Family', 'Normal', 'Adult 18+'][n]; $('adultask').hidden = true; for (const b of $('modes').children) b.setAttribute('aria-pressed', +b.dataset.mode === n); };
+$('modes').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.mode === '2' && spice !== 2) { $('adultask').hidden = false; $('adultyes').focus(); } else { setMode(+b.dataset.mode); shut(); } };
+$('adultyes').onclick = () => { setMode(2); shut(); }; $('adultno').onclick = () => { $('adultask').hidden = true; };
+const sheets = [$('side'), $('mp'), $('mode')], shut = () => sheets.forEach(d => { d.open = false; });
 $('menu').addEventListener('click', e => { if (e.target.closest('.shut') || !e.target.closest('.tab')) shut(); });
 addEventListener('keydown', e => { if (e.code === 'Escape' && !g.on) shut(); });
 if ($('code').value) $('mp').open = true; // came from a friend's link
@@ -722,4 +755,4 @@ addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
 if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyH = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyH = false; }); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { jets, far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { pickLine, floorAt, jets, far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };

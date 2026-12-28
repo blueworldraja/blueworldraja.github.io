@@ -19,7 +19,7 @@ export function buildNight(scene, rides, few, sfx) {
   for (const s of [-1, 1]) { line([s * 6 - 1.3, 8.7, 41.8], [s * 6 + 1.3, 8.7, 41.8], 8, '#ffd23f'); for (const e of [-1.4, 1.4]) line([s * 6 + e, .8, 41.8], [s * 6 + e, 8.5, 41.8], 18, '#37b6ff'); } line([-4.6, 7.5, 41], [4.6, 7.5, 41], 20, '#ffd23f');
   ring(0, .9, 14, 5.2, 40); ring(40, 7.6, 10, 11.7, 70);
   { const X = 20, Z = -87; for (const s of [-1, 1]) for (const [dx, dz, y, r] of [[11, 5, 9.4, 1.5], [11, -3.4, 8.4, 1.3], [8.4, 3, 13.5, 1.1], [4.4, 2.6, 18.1, .9]]) { ring(X + s * dx, y, Z + dz, r * 1.3, 12); line([X + s * dx, y + .3, Z + dz + r], [X + s * dx, y + r * 3.7, Z + dz], 7, '#ff6af0'); } for (const [w, y, d] of [[11.2, 5.8, 5.8], [8.7, 10.8, 3.8]]) line([X - w, y, Z + d], [X + w, y, Z + d], 40, '#ffd23f'); }
-  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) line([-55 + s * (8.8 - i * .87), 1 + i, -2 - i * .87], [-55 + s * (8.8 - (i + 1) * .87), 1 + i + 1, -2 - (i + 1) * .87], 3, '#ffd23f'); // pyramid edges
+  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) line([-65 + s * (8.8 - i * .87), 1 + i, -29 - i * .87], [-65 + s * (8.8 - (i + 1) * .87), 1 + i + 1, -29 - (i + 1) * .87], 3, '#ffd23f'); // pyramid edges
   for (let i = 0; i < 6; i++) line([51.1, 3.4, -11.3 - i * 8.6], [51.1, 3.4, -16.7 - i * 8.6], 9);
   for (const [x, z, r] of RINGS) ring(x, 1.18, z, r, Math.round(r * 4)); // ride fences
   for (const r of rides) if (!r.dark && r.id !== 'boat') { const d = r.door; line([d.x - 1.45, 3, d.z], [d.x + 1.45, 3, d.z], 8, '#3dff9a'); }

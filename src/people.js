@@ -60,19 +60,26 @@ export class Person {
     mesh.bind(new THREE.Skeleton(bones, m.inverses), new THREE.Matrix4());
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, .9, 0), 1.7);
     mesh.castShadow = true;
-    if (look.pal) this.shorts(look.short);
+    if (look.pal || look.woman) this.shorts(look.short, look.woman);
     const w = look.wide || 1, h = look.size || 1; mesh.scale.set(w * h, h, w * h);
     this.root.add(mesh);
   }
   // Prank: trousers drop to the ankles and heart-print boxers stay on. Painted in the shader, so no second model.
-  shorts(bare) {
-    const m = this.mesh.material = this.mesh.material.clone(), u = this.pant = { value: 0 }, j = this.model.joints, hip = j[0].y;
+  // Also the rented water-park costume: blue tee and shorts (full-length leggings for women).
+  shorts(bare, woman) {
+    const m = this.mesh.material = this.mesh.material.clone(), u = { value: 0 }, swim = this.swim = { value: this.swim?.value || 0 }, j = this.model.joints, hip = j[0].y;
     const [cloth, shin, skin] = tint(this.model, m.map, [j[7].x * 1.3, hip * .74, .09], [j[8].x, j[8].y * .55, .07], [.045, j[2].y + .05, .1]);
-    this.cloth = cloth; this.hem = bare ? j[8].y - .02 : .1; if (bare) skin.copy(shin); this.loose?.removeFromParent(); this.loose = null; // short trousers end at the knee
+    if (!woman) this.pant = u; this.cloth = cloth; this.hem = bare ? j[8].y - .02 : .1; if (bare) skin.copy(shin); this.loose?.removeFromParent(); this.loose = null; // short trousers end at the knee
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uPant: u, uSkin: { value: skin } });
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPant; varying vec3 vAt; varying float vLow;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vLow = 0.; for (int i = 0; i < 4; i++) { float b = skinIndex[i]; if (b < .5 || b > 6.5) vLow += skinWeight[i]; }');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPant; uniform vec3 uSkin; varying vec3 vAt; varying float vLow;').replace('#include <map_fragment>', `#include <map_fragment>
+      Object.assign(s.uniforms, { uPant: u, uSwim: swim, uSkin: { value: skin } });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uPant; varying vec3 vAt; varying float vLow, vFore, vHead;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = position; vLow = vFore = vHead = 0.; for (int i = 0; i < 4; i++) { float b = skinIndex[i]; if (b > 1.5 && b < 2.5) vHead += skinWeight[i]; if (b > 3.5 && b < 4.5 || b > 5.5 && b < 6.5) vFore += skinWeight[i]; if (b < .5 || b > 6.5) vLow += skinWeight[i]; }');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uPant, uSwim; uniform vec3 uSkin; varying vec3 vAt; varying float vLow, vFore, vHead;').replace('#include <map_fragment>', `#include <map_fragment>
+        if (uSwim > .5 && vHead < .35) {
+          vec3 blue = mix(vec3(.01, .09, .42), vec3(1., .62, .02), step(abs(abs(vAt.x) - ${(j[7].x * 1.75).toFixed(3)}), .012));
+          if (vLow > .5 && vAt.y < ${(hip + .06).toFixed(3)}) { if (vAt.y > ${woman ? '.1' : (hip * .56).toFixed(3)}) diffuseColor.rgb = blue; else if (vAt.y > .1) diffuseColor.rgb = uSkin; }
+          else if (vFore < .5) diffuseColor.rgb = abs(vAt.y - ${(j[2].y - .2).toFixed(3)}) < .035 ? vec3(1., .62, .02) : vec3(.02, .3, .75);
+          else if (${woman ? 'false' : 'length(vAt.xy - vec2(sign(vAt.x) * ' + Math.abs(j[4].x).toFixed(3) + ', ' + j[4].y.toFixed(3) + ')) < .24'}) diffuseColor.rgb = uSkin;
+        }
         if (uPant > .01 && vLow > .5 && vAt.y > mix(${(hip + .1).toFixed(3)}, .27, uPant) && vAt.y < ${(hip + .1).toFixed(3)}) {
           vec2 h = fract(vec2(atan(vAt.x, vAt.z) * 2., vAt.y * 11.)) - .5; h.y += .1; float a = h.x * h.x * 5. + pow(h.y * 2.2 - sqrt(abs(h.x)) * .9, 2.);
           diffuseColor.rgb = vAt.y > ${(hip * .66).toFixed(3)} ? (a < .28 ? vec3(.75, .02, .05) : vec3(.95, .93, .88)) : uSkin;
@@ -154,6 +161,7 @@ export class Person {
     }
     if (this.smoking) { const d = clamp01(Math.sin(t * 2.6) * 2); to(b.armR, -.35 - d * .75, -.1 + d * .22, 1); to(b.foreR, -.9 - d * 1.35, d * .25, 1); }
     if (this.drinkT > 0) { to(b.armR, -1.5, .15, 1); to(b.foreR, -1.75, .2, 1); to(b.head, -.5); }
+    if ((this.bandT -= dt) > 0) { b.armL.rotation.set(-1.25, 0, -.12); b.foreL.rotation.set(-.35, 0, 0); } // hand out for the wristband
     if ((this.aimT -= dt) > 0) { b.armR.rotation.set(-1.3, 0, -.1); b.foreR.rotation.set(-.2, 0, 0); } // spraying colour
     if (this.strikeT > 0) { // slap, punch or kick: wind up, then snap through
       const q = 1 - (this.strikeT -= dt) / .42, w = q < .35 ? q / .35 : 0, h = q < .35 ? 0 : 1 - Math.max(0, q - .6) / .4, set = (o, x, y, z) => { o.rotation.set(x, y, z); };
