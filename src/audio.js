@@ -194,8 +194,6 @@ export function motor(v) { if (!ctx) return; if (!motorO) { if (!v) return; cons
 export function setMusic(v) { if (ctx) music.gain.setTargetAtTime(v, ctx.currentTime, .4); }
 export function toggleMute() { muted = !muted; if (ctx) master.gain.value = muted ? 0 : LOUD; if (muted) { talkingNow?.stop(); } return muted; }
 
-// Only the better voices can take a pitch change; the basic ones start to lisp, so they stay plain and a bit slow.
-// Women speak with a Hindi woman's voice. Men need a man's voice: a Hindi one, else an Indian English one reading the Roman text, else subtitles only.
 // A comic sound right after some lines.
 const PUNCH = { pant: 'laugh', laugh: 'laugh', taana: 'laugh', escape: 'laugh', fall: 'boing', after_ok: 'boing', faint: 'fail', fair_lose: 'fail', mission_fail: 'fail', dare_fail: 'fail', lost_fight: 'fail', line_caught: 'drama', caught: 'drama', thief: 'drama', frisk: 'drama', cart_crash: 'scratch', ko: 'bell', miss: 'cricket', dead: 'cricket', win: 'dhol', fair_win: 'dhol', mission_win: 'dhol', dare_win: 'dhol', dance: 'dhol', intro: 'dhol', holi: 'dhol', chatter: 'rim', reply: 'rim', ticket: 'rim', selfie: 'rim', shop: 'rim', style: 'rim' };
 const punchline = id => { const s = PUNCH[id.replace(/(_\d+)?(_f)?$/, '')]; if (s) sfx(s); };

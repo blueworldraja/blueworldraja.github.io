@@ -6,6 +6,8 @@ const random = n => Array.from(crypto.getRandomValues(new Uint32Array(n)), v => 
 export const cleanCode = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const POSES = ['idle', 'walk', 'sit', 'scream', 'dance', 'vomit', 'fall', 'swim', 'fly', 'lift', 'pull', 'shock', 'cover', 'laugh', 'murga', 'jump', 'duck', 'guard'];
 const HITS = ['slap', 'punch', 'kick'];
+// Chat text: one line, no control or text-direction characters, at most 100 letters. Never stored anywhere.
+export const cleanText = s => typeof s === 'string' ? [...s.slice(0, 400).replace(/[\p{Cc}\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]+/gu, ' ').trim()].slice(0, 100).join('') : '';
 // Messages come from someone else's computer: keep only known fields with sane values, else drop the message.
 export function cleanMessage(m, heroes) {
   if (!m || typeof m !== 'object') return null;
@@ -15,6 +17,7 @@ export function cleanMessage(m, heroes) {
   if (m.t === 'board') return str(m.r) ? { t: 'board', i, r: str(m.r) } : null;
   if (m.t === 'pant' || m.t === 'five') return str(m.to) ? { t: m.t, i, to: str(m.to) } : null;
   if (m.t === 'hit') return HITS.includes(m.k) ? { t: 'hit', i, to: str(m.to), k: m.k } : null;
+  if (m.t === 'chat') { const x = cleanText(m.x); return str(m.to) && x ? { t: 'chat', i, to: str(m.to), x } : null; }
   if (m.t === 'splash') return num(m.x, 400) && num(m.z, 400) ? { t: 'splash', i, x: m.x, z: m.z } : null;
   if (m.t === 'bye' || m.t === 'full' || m.t === 'hi') return { t: m.t, i };
   return null;
@@ -25,6 +28,7 @@ export function connect({ code, heroes, onMessage, onStatus }) {
   const token = random(10), myId = host ? null : PREFIX + 'g-' + random(10), status = (kind, text) => { if (!closed) onStatus(kind, text, code); };
   const signal = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); };
   const post = (l, m) => { if (l.ch?.readyState === 'open' && l.ch.bufferedAmount < 65536) l.ch.send(JSON.stringify(m)); };
+  const pass = m => links.forEach(o => { if (o.ready && o.id === m.to) post(o, m); }); // chat goes only to the player it is for
   const drop = l => { if (links.get(l.peer) !== l) return; links.delete(l.peer); clearTimeout(l.timer); l.pc.close(); if (!l.ready || closed) return; if (host) { const bye = { t: 'bye', i: l.id }; onMessage(bye); links.forEach(o => post(o, bye)); } else { onMessage({ t: 'end' }); close(); onStatus('off', 'The host left the game.', code); } };
   function link(peer, cid) {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }), l = { peer, cid, pc, id: random(6), ice: [] }; links.set(peer, l);
@@ -46,7 +50,7 @@ export function connect({ code, heroes, onMessage, onStatus }) {
     ch.onmessage = e => {
       if (!l.ready || typeof e.data !== 'string' || e.data.length > 600) return;
       let m; try { m = cleanMessage(JSON.parse(e.data), heroes); } catch { return; } if (!m) return;
-      if (host) { if (['bye', 'full', 'hi'].includes(m.t)) return; m.i = l.id; links.forEach(o => { if (o !== l && o.ready) post(o, m); }); } // the host stamps who it came from
+      if (host) { if (['bye', 'full', 'hi'].includes(m.t)) return; m.i = l.id; if (m.t === 'chat' && m.to !== 'host') return pass(m); links.forEach(o => { if (o !== l && o.ready) post(o, m); }); } // the host stamps who it came from
       else if (m.t === 'hi') { me = m.i; return; } else if (m.t === 'full') { status('off', 'This game is full (4 players).'); return close(); }
       onMessage(m);
     };
@@ -77,5 +81,5 @@ export function connect({ code, heroes, onMessage, onStatus }) {
   }
   function close() { closed = true; clearInterval(beat); ws?.close(); for (const l of [...links.values()]) { clearTimeout(l.timer); l.pc.close(); } links.clear(); }
   open();
-  return { send: m => links.forEach(l => { if (l.ready) post(l, host ? { ...m, i: 'host' } : m); }), close, get id() { return me; }, get live() { return !closed && [...links.values()].some(l => l.ready); } };
+  return { send: m => host && m.t === 'chat' ? pass({ ...m, i: 'host' }) : links.forEach(l => { if (l.ready) post(l, host ? { ...m, i: 'host' } : m); }), close, get id() { return me; }, get live() { return !closed && [...links.values()].some(l => l.ready); } };
 }

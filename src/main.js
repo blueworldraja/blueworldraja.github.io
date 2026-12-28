@@ -22,7 +22,7 @@ import { buildDress, startDress, COUNTER, CROWD_AT } from './dress.js';
 import { buildCarts, startCarts, model as cartModel } from './cart.js';
 import { buildDecor, CARTS, BALLOONS } from './decor.js';
 import { buildMasti, startMasti, PAAN } from './masti.js';
-import { connect, cleanCode } from './net.js';
+import { connect, cleanCode, cleanText } from './net.js';
 import { box, rail, boxes, circles, pushOut, settle, blocked, clearPath, camReach } from './collide.js';
 import { newMeters, stepMeters, dizzyLevel, cutLine, clamp } from './state.js';
 import * as audio from './audio.js';
@@ -341,16 +341,34 @@ function nameTag(p, text) {
   x.fillStyle = '#10203ae0'; x.beginPath(); x.roundRect(128 - w / 2, 4, w, 48, 12); x.fill(); x.fillStyle = '#ffd84d'; x.textAlign = 'center'; x.fillText(text, 128, 39, 236);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; p.tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); p.tag.scale.set(1.5, .33, 1); p.tag.position.y = 2.1; p.root.add(p.tag);
 }
+// Chat with real players standing close: straight from browser to browser, shown for a few seconds, kept nowhere.
+const bubbles = [], CHAT = 8, palFar = p => { me.root.getWorldPosition(head); return Math.hypot(p.net.x - head.x, p.net.z - head.z); }, chatPals = () => [...pals.values()].filter(p => palFar(p) < CHAT);
+function pop(b) { b.s.removeFromParent(); b.s.material.map.dispose(); b.s.material.dispose(); bubbles.splice(bubbles.indexOf(b), 1); }
+function bubble(p, name, text) {
+  const old = bubbles.find(b => b.p === p); if (old) pop(old);
+  const c = document.createElement('canvas'), x = c.getContext('2d'), F = '600 34px system-ui', rows = ['']; x.font = F;
+  for (const w of text.split(/(?<= )/).flatMap(w => x.measureText(w).width > 440 ? [...w] : [w])) x.measureText(rows.at(-1) + w).width > 450 && rows.at(-1) ? rows.push(w) : rows[rows.length - 1] += w;
+  const W = Math.max(...rows.map(r => x.measureText(r).width)) + 44, H = rows.length * 42 + 22; c.width = W; c.height = H + 16; x.font = F;
+  x.fillStyle = '#fff'; x.beginPath(); x.roundRect(0, 0, W, H, 18); x.moveTo(W / 2 - 14, H); x.lineTo(W / 2, H + 16); x.lineTo(W / 2 + 14, H); x.fill(); x.fillStyle = '#10203a'; x.textAlign = 'center'; rows.forEach((r, i) => x.fillText(r.trim(), W / 2, 44 + i * 42));
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthWrite: false })); s.scale.set(c.width / 230, c.height / 230, 1); s.center.y = 0; p.root.add(s); bubbles.push({ p, s, end: time + 5 + text.length * .06 });
+  const li = document.createElement('p'), b = document.createElement('b'); b.textContent = name + ': '; li.append(b, text); $('chatlog').append(li); while ($('chatlog').children.length > 4) $('chatlog').firstChild.remove(); setTimeout(() => li.remove(), 9000);
+}
+function openChat() { if (g.mode === 'dead' || !chatPals().length) return; for (const k in keys) keys[k] = false; $('chat').hidden = false; $('chatsay').value = ''; $('chatsay').focus(); }
+function closeChat() { if ($('chat').hidden) return; $('chat').hidden = true; $('chatsay').blur(); }
+$('chat').onsubmit = e => { e.preventDefault(); const x = cleanText($('chatsay').value), to = chatPals(); closeChat(); if (!x) return; if (!to.length) return toast('Too far to talk'); to.forEach(p => net?.send({ t: 'chat', to: p.net.i, x })); bubble(me, 'You', x); };
+$('chatsay').onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') closeChat(); }; $('chatsay').onblur = () => setTimeout(closeChat, 150); // late enough for a tap on Send
+const listPals = () => $('mppals').replaceChildren(...[...pals.values()].filter(p => p.net.n).map(p => { const b = document.createElement('button'); b.type = 'button'; b.textContent = (p.mute ? 'Unmute ' : 'Mute ') + p.net.n; b.onclick = () => { p.mute = !p.mute; listPals(); }; return b; }));
 const palCount = () => { $('mpstatus').textContent = pals.size ? `${pals.size} ${pals.size === 1 ? 'friend is' : 'friends are'} playing with you.` : 'Waiting for friends.'; };
-function dropPal(i) { const p = pals.get(i); if (!p) return; toast(p.net.n + ' left'); p.root.removeFromParent(); pals.delete(i); palCount(); friends.forEach(f => f.bumped = false); }
+function dropPal(i) { const p = pals.get(i); if (!p) return; toast(p.net.n + ' left'); p.root.removeFromParent(); pals.delete(i); palCount(); listPals(); friends.forEach(f => f.bumped = false); }
 function onNet(m) {
   if (m.t === 'end') return [...pals.keys()].forEach(dropPal);
   if (m.t === 'bye') return dropPal(m.i);
   let p = pals.get(m.i);
   if (m.t === 's') {
     if (!p) { p = new Person(HEROES[m.h]); p.pos.set(m.x, m.y, m.z); p.yaw = m.w; p.net = { h: m.h }; scene.add(p.root); pals.set(m.i, p); palCount(); audio.sfx('coin'); toast(m.n + ' joined the park'); }
-    if (p.net.h !== m.h) p.wear(HEROES[m.h]); if (p.net.n !== m.n) nameTag(p, m.n); p.net = m; return;
+    if (p.net.h !== m.h) p.wear(HEROES[m.h]); const named = p.net.n !== m.n; if (named) nameTag(p, m.n); p.net = m; if (named) listPals(); return;
   }
+  if (m.t === 'chat') { if (!p?.net.n || p.mute || m.to !== net?.id || !g.on || time < (p.chatT || 0) || palFar(p) > CHAT + 4) return; p.chatT = time + .5; audio.sfx('click'); return bubble(p, p.net.n, m.x); }
   if (m.t === 'splash') return splashAt(m.x, m.z, 30);
   const mine = m.to === net?.id, who = mine ? me : pals.get(m.to);
   if (m.t === 'pant' && who?.pant && (!mine || g.mode === 'walk')) { masti.pull(who, null); if (mine) toast((p?.net.n || 'Someone') + ' pulled your pants down!'); }
@@ -364,6 +382,7 @@ function onNet(m) {
   }
 }
 function stepPals(dt) {
+  for (const b of [...bubbles]) if (time > b.end) pop(b); else b.s.position.y = (b.p.tag?.position.y ?? 1.9) + .2;
   let n = 0; friends.forEach(f => f.bumped = false);
   for (const p of pals.values()) {
     const s = p.net, r = s.r && rides.find(r => r.id === s.r), k = r ? Math.min(r.seats.length - 1, n++ + (g.ride === r ? 1 : 0)) : 0;
@@ -447,6 +466,7 @@ function stepSnack(dt) {
   if (g.balloons) { bunch.rotation.set(-clamp(me.speed || 0, 0, 6) * .07 + Math.sin(time * 1.7) * .04, 0, Math.cos(time * 1.3) * .05); if (g.water || g.mode === 'ride') { setBalloons(0); toast('Your balloons flew away'); } }
 }
 function press(code) {
+  if (code === 'Enter') return openChat();
   if (code === 'KeyX') return $('insta').click(); // the mouse is locked while you play, so a key opens it
   if (g.mode === 'game') { if (code === 'KeyE' || code === 'Space') fair.fire(true); if (code === 'KeyL') fair.stop(true); if (!/KeyM|KeyQ|Digit/.test(code)) return; }
   if (code === 'KeyE') { const a = action(); if (a) { audio.sfx('click'); a[1](); } }
@@ -700,7 +720,7 @@ const start = () => {
   g.on = true; hud(); document.activeElement?.blur(); if (!TOUCH) $('gl').requestPointerLock?.()?.catch?.(() => {}); // without lock, dragging works
 };
 const tear = () => { if (time > 0) return start(); $('ticket').classList.add('torn'); audio.startAudio(); audio.sfx('tear'); setTimeout(() => { start(); $('ticket').classList.remove('torn'); }, 620); };
-const pause = () => { if (!g.on) return; bigMap(false); g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('menu').classList.remove('off'); };
+const pause = () => { closeChat(); if (!g.on) return; bigMap(false); g.on = false; for (const k in keys) keys[k] = false; audio.setWind(0); audio.setMusic(0); $('stubword').textContent = 'Resume'; $('menu').classList.remove('off'); };
 $('play').onclick = tear; $('play').disabled = false; $('stubword').textContent = 'Play';
 $('best').textContent = best ? 'Best score: ' + best : '';
 if (back) { const b = document.createElement('button'); b.type = 'button'; b.id = 'fresh'; b.textContent = 'Start over'; b.onclick = () => { if (b.dataset.sure) { saved('park', ''); saved('samosa', '[]'); saved('wear', '{}'); location.reload(); } else { b.dataset.sure = 1; b.textContent = 'Lose all progress? Tap again'; } }; $('best').textContent = `Welcome back! Missions ${g.story.i}/12, rides ${g.done.size}, ₹${g.money} `; $('best').append(b); }
@@ -723,7 +743,7 @@ addEventListener('mousemove', e => {
   if (TOUCH || !g.on || !(locked || e.buttons)) return;
   turnView(-e.movementX * .0023, -e.movementY * .0023);
 });
-addEventListener('keydown', e => { if (!g.on) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return pause(); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
+addEventListener('keydown', e => { if (!g.on || e.defaultPrevented) return; if (g.mode === 'dead' && (e.code === 'Enter' || e.code === 'KeyE') && !e.repeat) return revive(); if (e.code === 'Escape') return pause(); if (/Space|Arrow/.test(e.code)) e.preventDefault(); if (!e.repeat) { keys[e.code] = true; press(e.code); } });
 $('again').onclick = revive;
 // ---------- key hints, which are also the buttons on a phone ----------
 const RARE = ['KeyJ', 'KeyZ', 'KeyU', 'KeyR', 'KeyF', 'KeyN', 'KeyK', 'KeyP'], few = l => !TOUCH || g.mode !== 'walk' || g.water ? l : [...l.filter(c => g.allKeys || !RARE.includes(c[0])), ['Digit9', '', g.allKeys ? 'Less' : 'Masti +']]; // a phone shows the main buttons, the rest behind one
@@ -736,8 +756,9 @@ const chips = () => g.mode === 'ride' ? [['Space', 'Space', 'Scream', 1], ...(g.
   : [...(holi.held() ? [['KeyH', 'H', 'Holi colour', 1]] : []), ...masti.chips(near), ...([...pals.values()].some(p => p.root.parent === scene && p.pos.distanceTo(me.pos) < 3) ? [['KeyF', 'F', 'High five']] : crowd.some(c => near(c.pos.x, c.pos.z, 4)) ? [['KeyR', 'R', 'Roast'], ['KeyF', 'F', 'High five']] : []), ['Space', 'Space', 'Jump'], ['KeyC', 'C', 'Crouch', 1], ['KeyN', 'N', 'Dance', 1]];
 let chipNow = '';
 function setKeys() {
-  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyM', 'M', 'Map'], ...(g.mode === 'walk' ? [['KeyI', 'I', 'Insta photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...few(chips())], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
-  $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; if (code === 'KeyE') fair.fire(false); }; return b; }));
+  const close = chatPals(), near1 = close.length && close;
+  const list = keysOff && !TOUCH ? [['Digit4', '4', 'Show keys']] : [...(TOUCH ? [] : [['Digit4', '4', 'Hide keys'], ['KeyM', 'M', 'Map'], ...(g.mode === 'walk' ? [['KeyI', 'I', 'Insta photo']] : [])]), ...(TOUCH && action() ? [['KeyE', 'E', g.mode === 'sit' ? 'Stand' : 'Use']] : []), ...few(chips()), ...(near1 && g.mode !== 'dead' ? [['Enter', 'Enter', near1.length > 1 ? 'Chat with ' + near1.length + ' players' : 'Chat with ' + near1[0].net.n]] : [])], id = list.map(c => c[2]).join(); if (id === chipNow) return; chipNow = id;
+  $('keys').replaceChildren(...list.map(([code, k, t]) => { const b = document.createElement('button'), kb = document.createElement('kbd'); b.type = 'button'; b.tabIndex = -1; kb.textContent = k; b.append(...(TOUCH ? [t] : [kb, t])); if (code === 'KeyE') b.className = 'main'; b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (!g.on) return; keys[code] = true; press(code); }; if (code === 'Enter') { b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); }; b.onclick = openChat; return b; } b.onpointerup = b.onpointercancel = b.onpointerleave = () => { keys[code] = false; if (code === 'KeyE') fair.fire(false); }; return b; }));
   for (const c of ['Space', 'ShiftLeft', 'KeyC', 'KeyN', 'KeyE', 'KeyF', 'KeyG', 'KeyH', 'KeyT', 'KeyP', 'KeyR', 'KeyV', 'KeyJ', 'KeyB', 'KeyL', 'KeyO', 'KeyK', 'KeyU', 'KeyZ']) if (TOUCH && !list.some(l => l[0] === c)) keys[c] = false;
 }
 if (TOUCH) { // left thumb moves, right thumb looks
