@@ -139,7 +139,7 @@ export class Person {
     } else if (this.pose === 'fly' || this.pose === 'lift') {
       const s = Math.sin(t * 14), up = this.pose === 'lift'; if (up) { legs(-.06, .12, -.06, .12, .09); arms(-2.7, .12, -.25); gripL = gripR = 0; } else { lean = -1.4; lift(.92); legs(s * .7, .5, -s * .7, .5); to(b.armL, -1.5 + s, .9); to(b.armR, -1.5 - s, -.9); to(b.foreL, -.2); to(b.foreR, -.2); jaw = .3; brow = 1; } to(b.spine, up ? -.08 : 0); to(b.head, up ? -.25 : 0);
     } else if (this.pose === 'pull') { // squatting, dragging a waistband to the floor
-      const a = this.act || 0; tilt = .5; to(b.spine, .45 + a * .3); to(b.head, -.45); to(b.legL, -1.95 - a * .2, .16); to(b.legR, -1.35 - a * .2, -.12); to(b.shinL, 1.75 + a * .25); to(b.shinR, 1.95 + a * .25); arms(-1.5 + a * .45, .02, -.3); gripL = gripR = 1; smile = 1;
+      const a = this.act || 0; tilt = .5; to(b.spine, .45 + a * .3); to(b.head, -.85 - a * .15); to(b.legL, -1.95 - a * .2, .16); to(b.legR, -1.35 - a * .2, -.12); to(b.shinL, 1.75 + a * .25); to(b.shinR, 1.95 + a * .25); arms(-1.5 + a * .45, .02, -.3); gripL = gripR = 1; smile = 1;
     } else if (this.pose === 'shock') { // hands fly to the cheeks
       const s = Math.sin(t * 26) * .06; arms(-2.3 + s, .5, -.9); hands('head', .1, .03, .06, .9, -.7, .5); legs(-.12, .2, -.12, .2, .14); to(b.spine, -.1); to(b.head, .3 + s); jaw = .36; brow = 1.4; smile = 0; gripL = gripR = 0;
     } else if (this.pose === 'cover') { // knees together, hands in front, hopping when moving

@@ -52,7 +52,7 @@ export function startMasti(c) {
   function stepScenes(dt) {
     for (let i = scenes.length - 1; i >= 0; i--) {
       const s = scenes[i], { p, by } = s, was = s.t, fx = Math.sin(p.yaw), fz = Math.cos(p.yaw), at = x => was < x && s.t >= x; s.t += dt;
-      if (by === me && s.t < 1.9) { const k = ease(clamp(s.t / .4)); me.pos.x = s.x + (p.pos.x - fx * .62 - s.x) * k; me.pos.z = s.z + (p.pos.z - fz * .62 - s.z) * k; turn(me, p.yaw, dt, 14); me.pose = s.t > .3 ? 'pull' : 'walk'; me.act = down(s.t); }
+      if (by === me && s.t < 1.9) { const k = ease(clamp(s.t / .4)); me.pos.x = s.x + (p.pos.x - fx * .76 - s.x) * k; me.pos.z = s.z + (p.pos.z - fz * .76 - s.z) * k; turn(me, p.yaw, dt, 14); me.pose = s.t > .3 ? 'pull' : 'walk'; me.act = down(s.t); }
       if (at(.45)) audio.sfx('tear');
       if (at(.95)) audio.sfx('spit'); p.pant.value = s.t < 6.6 ? down(s.t) : 1 - ease(clamp((s.t - 6.6) / .7));
       if (at(1.3)) audio.sfx('scratch'); if (at(1.45)) { laughAt(p, 9, 3.5); if (!p.net && p !== me) say('pant', p.who, true); later(() => say('laugh'), 2.6); if (by === me) { score(25, 'Pants down!'); event('pant'); crime(3, 'You pulled someone’s pants down.'); } }

@@ -9,7 +9,7 @@ function bulbs(list, size) {
   const g = new THREE.BufferGeometry(), c = new THREE.Color();
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(list.flatMap(b => b[0])), 3)); g.setAttribute('tint', new THREE.BufferAttribute(new Float32Array(list.flatMap(b => c.set(b[1]).toArray())), 3)); g.setAttribute('at', new THREE.BufferAttribute(new Float32Array(list.map((b, i) => b[2] ?? i * .37)), 1));
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { on: { value: 0 }, t: { value: 0 }, map: { value: glowMap }, size: { value: size } },
-    vertexShader: 'attribute vec3 tint; attribute float at; uniform float on, t, size; varying vec3 c; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); float k = at < 0. ? 1. : .55 + .45 * sin(t * 4. + at); c = tint * k * on * smoothstep(260., 60., -p.z); gl_Position = projectionMatrix * p; gl_PointSize = clamp(size * projectionMatrix[1][1] / -p.z, 2., 180.); }',
+    vertexShader: 'attribute vec3 tint; attribute float at; uniform float on, t, size; varying vec3 c; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); float k = at < 0. ? 1. : .55 + .45 * sin(t * 4. + at); c = tint * k * on * 1.5 * smoothstep(260., 60., -p.z); gl_Position = projectionMatrix * p; gl_PointSize = clamp(size * projectionMatrix[1][1] / -p.z, 5., 180.); }',
     fragmentShader: 'uniform sampler2D map; varying vec3 c; void main() { float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c * a, a); }' });
   const p = new THREE.Points(g, m); p.frustumCulled = false; p.visible = false; return p;
 }
@@ -23,7 +23,7 @@ export function buildNight(scene, rides, few, sfx) {
   for (let i = 0; i < 6; i++) line([51.1, 3.4, -11.3 - i * 8.6], [51.1, 3.4, -16.7 - i * 8.6], 9);
   for (const [x, z, r] of RINGS) ring(x, 1.18, z, r, Math.round(r * 4)); // ride fences
   for (const r of rides) if (!r.dark && r.id !== 'boat') { const d = r.door; line([d.x - 1.45, 3, d.z], [d.x + 1.45, 3, d.z], 8, '#3dff9a'); }
-  const strings = bulbs(list, 210), lamps = bulbs(LAMPS.map(([x, z]) => [[x, 4.2, z], '#ffc66a', -1]), few ? 900 : 1500); // tint is multiplied by size on screen
+  const strings = bulbs(list, 330), lamps = bulbs(LAMPS.map(([x, z]) => [[x, 4.2, z], '#ffc66a', -1]), few ? 900 : 1500); // tint is multiplied by size on screen
   const own = rides.filter(r => !r.dark).flatMap(r => r.seats.flatMap((s, i) => r.id === 'wheel' ? [0, .25, .5, .75].map(k => ({ r, s, i: i * 4 + k * 4, k, n: r.seats[(i + 2) % r.seats.length] })) : [{ r, s, i }])), moving = bulbs(own.map(o => [[0, -50, 0], NEON[o.i % 6]]), 520), mp = moving.geometry.attributes.position; scene.add(strings, lamps, moving);
   const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: glowMap, color: '#ffb45a', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, polygonOffset: true, polygonOffsetFactor: -6 }), LAMPS.length), m = new THREE.Matrix4(); LAMPS.forEach(([x, z], i) => pool.setMatrixAt(i, m.makeTranslation(x, .09, z))); pool.visible = false; pool.frustumCulled = false; scene.add(pool);
   const near = Array.from({ length: few ? 1 : 3 }, () => { const l = new THREE.PointLight('#ffc27a', 0, 22, 1.4); scene.add(l); return l; }); // the lamps closest to you really light people up
@@ -40,7 +40,7 @@ export function buildNight(scene, rides, few, sfx) {
       for (const p of [strings, moving]) p.material.uniforms.t.value = time;
       own.forEach((o, i) => { if (o.r.G && !o.r.G.visible) return mp.setY(i, -50); const e = o.s.matrixWorld.elements; if (o.k) { const f = o.n.matrixWorld.elements; mp.setXYZ(i, e[12] + (f[12] - e[12]) * o.k, e[13] + 1.15 + (f[13] - e[13]) * o.k, e[14] + (f[14] - e[14]) * o.k); } else mp.setXYZ(i, e[12], e[13] + 1.15, e[14]); }); mp.needsUpdate = true;
       const L = [...LAMPS].sort((a, b) => (a[0] - camera.position.x) ** 2 + (a[1] - camera.position.z) ** 2 - (b[0] - camera.position.x) ** 2 - (b[1] - camera.position.z) ** 2); near.forEach((l, i) => { l.position.set(L[i][0], 3.9, L[i][1]); l.intensity = 34 * on; });
-      if (flood) { flood.intensity = 260 * on; flood.color.setHSL(.83 + .1 * Math.sin(time * .3), .8, .7); }
+      if (flood) { flood.intensity = 95 * on; flood.color.setHSL(.8 + .12 * Math.sin(time * .3), .9, .62); }
     } else { if (flood) flood.intensity = 0; } if (on <= .01) near.forEach(l => { l.intensity = 0; });
     partyT -= dt; if ((on > .85 || partyT > 0) && playing && (fireT -= dt) < 0) { fireT = shells.length ? .7 + Math.random() * 1.6 : 1 + Math.random() * 3; if (Math.random() < .12) fireT = 9; shells.push({ x: 20 + Math.random() * 60 - 30, z: -120 + Math.random() * 24, y: 4, top: 34 + Math.random() * 20 }); }
     for (const s of shells) { s.y += (s.top + 6 - s.y) * dt * 1.5; const k = fi++ % N; fp.set([s.x, s.y, s.z], k * 3); fv.fill(0, k * 3, k * 3 + 3); tint.set([1, .8, .4], k * 3); fl[k] = .5; if (s.y >= s.top) { s.gone = true; burst(s.x, s.y, s.z); sfx('firework'); } } shells = shells.filter(s => !s.gone);

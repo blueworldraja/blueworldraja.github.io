@@ -1,9 +1,10 @@
 // Fills the empty ground once everything else stands: planters with trees, flower beds, clipped bushes, statues, and carts that sell snacks.
 import * as THREE from 'three';
-import { Batch, PATHS, addTree, addPalm, bloom, sign, BENCHES, POOLS } from './world.js';
+import { Batch, PATHS, addTree, addPalm, bloom, sign, BENCHES, POOLS, LAWNS, grow } from './world.js';
 import { YARDS } from './rides.js';
 import { ZONES, LAND, RACKS } from './more.js';
 import { blocked, circle, box } from './collide.js';
+import { PHONE } from './state.js';
 
 export const CARTS = []; // {x, z, name, cost, kind}: you buy at the +z side
 const KINDS = [
@@ -37,9 +38,19 @@ export function buildDecor(scene, rides) {
     },
   };
   let n = 0;
+  // Lawns wherever a big patch of bare paving is left; you can walk on them.
+  const fresh = [], near = (x0, z0, x1, z1) => LAWNS.some(([a, b, c, d]) => x0 < c + 2.6 && x1 > a - 2.6 && z0 < d + 2.6 && z1 > b - 2.6), bare = (x0, z0, x1, z1) => { if (near(x0, z0, x1, z1)) return false; for (let x = x0; x <= x1 + .1; x += 1.5) for (let z = z0; z <= z1 + .1; z += 1.5) if (!free(x, z, .4)) return false; return true; };
+  for (const [w, d] of [[21, 15], [15, 21], [15, 12], [12, 9], [9, 12], [9, 7.5]]) for (let z = -236; z < 32; z += 3) for (let x = -137; x + w < 62; x += 3) if (bare(x, z, x + w, z + d)) { LAWNS.push([x, z, x + w, z + d]); fresh.push(LAWNS.at(-1)); }
+  for (const [x0, z0, x1, z1] of fresh) {
+    const b = at((x0 + x1) / 2, (z0 + z1) / 2), w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, c = pick(FLOWERS); b.use('grass').box('#9cc468', w, .1, d, cx, .02, cz).use('path');
+    for (const s of [-1, 1]) b.box('#f4ead8', w + .5, .24, .28, cx, .04, cz + s * (d / 2 + .1)).box('#f4ead8', .28, .24, d, cx + s * (w / 2 + .1), .04, cz);
+    for (let i = 0; i < (w + d) * (PHONE ? .7 : 1.6); i++) { const e = rnd() * 2 * (w + d), s = e % (w + d), q = e > w + d ? 1 : -1, X = s < w ? x0 + .5 + s * (w - 1) / w : cx + q * (w / 2 - .5), Z = s < w ? cz + q * (d / 2 - .5) : z0 + .5 + (s - w) * (d - 1) / d; b.use('leaf').add(new THREE.PlaneGeometry(.55, .45).rotateY(rnd() * 3), '#e9ffd0', X, .26, Z); for (let k = 0; k < 2; k++) bloom(b, rnd() > .3 ? c : '#ffffff', X + rnd() * .4 - .2, .38 + rnd() * .14, Z + rnd() * .3 - .15); }
+  }
+  { const b = at(0, -140); for (let i = 0; i < 25; i++) b.use('grass').box(i % 2 ? '#9cc468' : '#86b257', 4, .1, 43, -63 + i * 4, .02, -144.5); for (const s of [-1, 1]) b.use('path').box('#f4ead8', 100.6, .24, .3, -15, .04, -144.5 + s * 21.6).box('#f4ead8', .3, .24, 43, -15 + s * 50.1, .04, -144.5); } // mown stripes under the big coaster
+  if (!PHONE) grow(scene, fresh); const onLawn = (x, z) => fresh.some(([a, b, c, d]) => x > a - 1.5 && x < c + 1.5 && z > b - 1.5 && z < d + 1.5);
   for (let gx = -134; gx < 60; gx += 8.2) for (let gz = -233; gz < 36; gz += 8.2) {
     const x = gx + rnd() * 3.4, z = gz + rnd() * 3.4, t = n % 11 === 3 && CARTS.length < 15 ? 'cart' : rnd() < .42 ? 'tree' : rnd() < .6 ? 'bed' : 'bush';
-    if (!free(x, z, { tree: 1.6, bed: 1.9, bush: .8, cart: 1.6 }[t])) continue; n++; make[t](at(x, z), x, z);
+    if (!free(x, z, { tree: 1.6, bed: 1.9, bush: .8, cart: 1.6 }[t])) continue; n++; if (onLawn(x, z) && t !== 'bush') { if (t !== 'cart' && fresh.some(([a, b, c, d]) => x > a + 1 && x < c - 1 && z > b + 1 && z < d - 1)) (rnd() > .2 ? addTree : addPalm)(at(x, z), x, z, .9 + rnd() * .5); } else make[t](at(x, z), x, z);
   }
   for (let x = 70; x < 148; x += 8.6) for (let z = -234; z < -54; z += 8.6) { const X = x + rnd() * 3, Z = z + rnd() * 3; if (free(X, Z, 1.6)) { n++; const b = at(X, Z); rnd() > .35 ? (b.use('stone').cyl('#efe2cd', .8, .9, .4, X, .2, Z, 16), circle(X, Z, .85, .5), addPalm(b, X, Z)) : make.bed(b, X, Z); } } // water park: palms
   for (const b of Object.values(parts)) scene.add(b.mesh()); return n;
