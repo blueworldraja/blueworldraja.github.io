@@ -172,14 +172,14 @@ export function drawLogo(g, W, H) {
 let entry = null;
 export function wayIn(scene, x, z, posts = true, deep = 2.4) {
   entry ??= { s: sign(['ENTRY'], 1.7, .46, '#1a8a3c', '#fff', 0, 0, 0), m: new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: .9, polygonOffset: true, polygonOffsetFactor: -3, map: paint((g, w) => { g.fillStyle = '#1a8a3c'; g.fillRect(0, 0, w, w); g.strokeStyle = '#fff'; g.lineWidth = 34; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(130, 210 + i * 130); g.lineTo(256, 90 + i * 130); g.lineTo(382, 210 + i * 130); g.stroke(); } }, 512) })) };
-  const s = entry.s.clone(), k = entry.s.clone(), m = entry.m.clone(); s.position.set(x, 2.68, z + .06); k.position.set(x, 2.68, z - .06); k.rotation.y = Math.PI; m.position.set(x, .06, z + 1.5); m.scale.z = deep / 2.4; scene.add(s, k, m);
+  const s = entry.s.clone(), k = entry.s.clone(), m = entry.m.clone(); s.position.set(x, 2.68, z + .06); k.position.set(x, 2.68, z - .06); k.rotation.y = Math.PI; m.position.set(x, .06, z + (posts ? .9 : 1.5)); m.scale.z = deep / 2.4; scene.add(s, k, m);
   if (posts) { const b = new Batch('metal'); for (const e of [-1, 1]) { circle(x + e * 1.45, z, .1, 2.8); b.cyl('#1a8a3c', .07, .07, 2.95, x + e * 1.45, 1.47, z, 10).add(new THREE.SphereGeometry(.12, 10, 8), '#f2c230', x + e * 1.45, 3, z); } scene.add(b.beam('#1a8a3c', [x - 1.45, 2.93, z], [x + 1.45, 2.93, z], .05).mesh()); }
 }
 // Round fence with a way in, and the round floor inside it.
 export function ringFence(scene, x, z, r, floor, middle, h = 6) {
   RINGS.push([x, z, r]); rim(x, z, r, 1.45); if (middle) circle(x, z, middle, h); if (floor) DECKS.push({ x, z, r, h: floor });
   const b = new Batch('metal'), a = Math.asin(1.45 / r), len = Math.PI * 2 - a * 2; for (const y of [.55, 1.05]) b.add(new THREE.TorusGeometry(r, .04, 6, 60, len).rotateZ(Math.PI / 2 + a).rotateX(Math.PI / 2), '#f2c230', x, y, z);
-  const n = Math.round(len * r / 1.3); for (let i = 0; i <= n; i++) { const t = Math.PI / 2 + a + len * i / n; b.cyl(i % 2 ? '#e8503a' : '#f7f1e0', .05, .05, 1.1, x + Math.cos(t) * r, .55, z + Math.sin(t) * r, 8); } scene.add(b.mesh()); wayIn(scene, x, z + r);
+  const n = Math.round(len * r / 1.3); for (let i = 0; i <= n; i++) { const t = Math.PI / 2 + a + len * i / n; b.cyl(i % 2 ? '#e8503a' : '#f7f1e0', .05, .05, 1.1, x + Math.cos(t) * r, .55, z + Math.sin(t) * r, 8); } scene.add(b.mesh()); wayIn(scene, x, z + r + .9); // clear of swinging feet
 }
 // Stairs you can climb, from the ground at z1 up to height h at z0 (or from x1 to x0 when across).
 export function stairs(b, x0, z0, x1, z1, h, c = '#c98a5a', across = false) {
@@ -215,8 +215,8 @@ const petals = (() => { const v = []; for (let i = 0; i < 5; i++) { const a = i 
 export const bloom = (b, color, x, y, z) => b.use('plain').add(petals, color, x, y, z, rnd() * .7 - .35, rnd() * 6, rnd() * .7 - .35).add(heart, '#e8b020', x, y + .02, z);
 export const addTree = (b, x, z, s = 1, y0 = 0) => {
   if (!y0) circle(x, z, .32 * s, 2.4 * s);
-  b.use('wood').cyl('#8d7a66', .13 * s, .24 * s, 2.8 * s, x, y0 + 1.4 * s, z, 9);
-  for (const k of [0, 1, 2]) b.beam('#8d7a66', [x, y0 + 2.2 * s, z], [x + Math.cos(k * 2.1) * s, y0 + 3.6 * s, z + Math.sin(k * 2.1) * s], .07 * s);
+  b.use('wood').cyl('#e6cdac', .13 * s, .24 * s, 2.8 * s, x, y0 + 1.4 * s, z, 9);
+  for (const k of [0, 1, 2]) b.beam('#e6cdac', [x, y0 + 2.2 * s, z], [x + Math.cos(k * 2.1) * s, y0 + 3.6 * s, z + Math.sin(k * 2.1) * s], .07 * s);
   b.use('leaf');
   for (let i = 0; i < 34; i++) { // leaf cards around a crown, lit as one round mass
     const a = rnd() * 6.283, e = Math.acos(1 - rnd() * 1.75), r = (.75 + rnd() * .35) * s;
@@ -334,8 +334,12 @@ export function buildWorld(scene) {
   scene.add(sign(['LONDON BRIDGE'], 4.4, .8, '#0b3d91', '#fff', 36, 7.2, -63.2));
 
   // ---------- pyramid ----------
-  box(-74, -47, -56, -29, 9); b.use('stone'); for (let i = 0; i < 10; i++) b.box(i % 2 ? '#ecc98c' : '#e2b974', 17.6 - i * 1.75, 1, 17.6 - i * 1.75, -65, .5 + i, -38);
-  b.use('plain').box('#2a1c10', 2.2, 2.8, .3, -65, 1.4, -29.15); scene.add(sign(['EGYPT'], 3.4, .8, '#7a4a12', '#ffe9b0', -65, 3.5, -28.95));
+  box(-74, -47, -56, -29, 9); b.use('stone'); for (let i = 0; i < 20; i++) b.box(['#ecc98c', '#e2b974', '#e8c283'][i % 3], 17.6 - i * .875, .5, 17.6 - i * .875, -65, .25 + i * .5, -38); b.use('metal').add(new THREE.ConeGeometry(.75, .95, 4).rotateY(Math.PI / 4), '#e0a92a', -65, 10.4, -38);
+  b.use('plain').box('#2a1c10', 2.2, 2.8, .3, -65, 1.4, -29.15); scene.add(sign(['EGYPT'], 3.4, .8, '#7a4a12', '#ffe9b0', -65, 3.95, -28.3));
+  for (const s of [-1, 1]) { const X = -65 + s * 1.75; box(X - .7, -29.4, X + .7, -28.3, 4.4); b.use('path').add(new THREE.CylinderGeometry(.62, .9, 4.4, 4).rotateY(Math.PI / 4).scale(1, 1, .75), '#f0d09a', X, 2.2, -28.9).box('#e2b974', 1.35, .28, .95, X, 4.5, -28.9); // gate towers
+    const ox = -65 + s * 4.2, oz = -27.4; circle(ox, oz, .6, 5); b.use('stone').box('#e2b974', 1.1, .5, 1.1, ox, .25, oz).use('path').add(new THREE.CylinderGeometry(.3, .5, 4.6, 4).rotateY(Math.PI / 4), '#f0d09a', ox, 2.8, oz).use('metal').add(new THREE.ConeGeometry(.31, .5, 4).rotateY(Math.PI / 4), '#e0a92a', ox, 5.35, oz); // obelisks
+    b.use('plain'); for (let k = 0; k < 7; k++) { const y = 1.1 + k * .5, z = oz + .385 - k * .0155, c = ['#1c5fc0', '#a8321c', '#1a7a4a'][k % 3], q = k % 4; if (q === 0) b.add(new THREE.TorusGeometry(.09, .022, 6, 16), c, ox, y, z); else if (q === 1) b.box(c, .2, .04, .02, ox, y + .06, z).box(c, .2, .04, .02, ox, y - .02, z).box(c, .04, .16, .02, ox, y, z); else if (q === 2) b.add(new THREE.ConeGeometry(.1, .18, 3), c, ox, y, z); else b.add(new THREE.SphereGeometry(.08, 12, 8).scale(1.5, .8, .3), c, ox, y, z).add(new THREE.SphereGeometry(.035, 8, 6), '#fff', ox, y, z + .02); }
+    b.use('metal').cyl('#a8811e', .34, .12, .3, X, 4.8, -28.9, 16).use('glow'); for (let k = 0; k < 5; k++) b.add(new THREE.ConeGeometry(.12 - k * .012, .5 + k % 2 * .2, 7), k % 2 ? '#ffb030' : '#ff6a1a', X + Math.cos(k * 1.26) * .12, 5.2, -28.9 + Math.sin(k * 1.26) * .12); } // fire bowls
 
   // ---------- red fort ----------
   box(-76, -100, -54, -80, 8); b.use('stone').box('#d07a58', 22, 5.4, 20, -65, 2.7, -90); for (const [x, z] of [[-76, -100], [-54, -100], [-76, -80], [-54, -80]]) { circle(x, z, 2.5, 8); b.cyl('#c56c4a', 2.3, 2.6, 7.5, x, 3.75, z, 20); for (let i = 0; i < 10; i++) b.box('#c56c4a', .8, .8, .5, x + Math.cos(i * .628) * 2.1, 7.8, z + Math.sin(i * .628) * 2.1, 0, -i * .628 + 1.57); }

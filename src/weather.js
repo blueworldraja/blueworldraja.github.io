@@ -4,8 +4,8 @@ import * as THREE from 'three';
 const ROUND = 900, STEPS = [[0, 'sun'], [150, 'sun'], [195, 'cloud'], [235, 'cloud'], [255, 'rain'], [345, 'rain'], [370, 'cloud'], [410, 'sun'], [470, 'sun'], [510, 'gold'], [560, 'gold'], [610, 'night'], [830, 'night'], [870, 'gold'], [900, 'sun']];
 const LOOK = {
   sun: { sun: 4.4, env: 1.75, sky: 2.1, near: 25, far: 520, rain: 0, light: '#fff0d8', fog: '#cfdde8', top: '#1257b4', cover: .43, glow: 1.5 },
-  cloud: { sun: 1.7, env: 1.4, sky: 1.25, near: 20, far: 420, rain: 0, light: '#e6ebf2', fog: '#a9b6c2', top: '#6f8da8', cover: .62, glow: 1.1 },
-  rain: { sun: .7, env: .95, sky: .75, near: 40, far: 260, rain: 1, light: '#cfd8e6', fog: '#7f8c99', top: '#56636f', cover: .72, glow: .6 },
+  cloud: { sun: 1.7, env: 1.4, sky: 1.05, near: 20, far: 420, rain: 0, light: '#e6ebf2', fog: '#a3b2c0', top: '#4f7396', cover: .54, glow: 1.1 },
+  rain: { sun: .7, env: .95, sky: .72, near: 40, far: 260, rain: 1, light: '#cfd8e6', fog: '#7f8c99', top: '#3e4d5c', cover: .6, glow: .6 },
   gold: { sun: 4.2, env: 1.3, sky: 1.6, near: 15, far: 430, rain: 0, light: '#ffb066', fog: '#f0c39a', top: '#2f62ad', cover: .5, glow: 1.5 },
   night: { sun: 1.15, env: .46, sky: .16, near: 60, far: 380, rain: 0, lamp: 1, light: '#8fb0ff', fog: '#0c1526', top: '#03060f', cover: .42, glow: .12 },
 };
