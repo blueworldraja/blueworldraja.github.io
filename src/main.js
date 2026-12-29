@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Batch, sign, buildWorld, drawLogo, BINS, BENCHES, STALL, BOUNDS, POOLS, LAKES, floorAt } from './world.js';
 import { buildRides, YARDS } from './rides.js';
 import { buildMore, ZONES, LAND, RACKS } from './more.js';
+import { loadAnimals, buildAnimals } from './animals.js';
 import { Person, LOOKS, CROWD, HEROES, loadPeople } from './people.js';
 import { LINES } from './lines.js';
 import { buildWeather } from './weather.js';
@@ -41,7 +42,7 @@ const resize = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidt
 addEventListener('resize', resize); resize();
 
 { const c = $('logo'); c.width = 1024; c.height = 768; drawLogo(c.getContext('2d'), 1024, 768); }
-await loadPeople(k => { $('boot').style.setProperty('--load', k * .85); });
+await Promise.all([loadAnimals(), loadPeople(k => { $('boot').style.setProperty('--load', k * .85); }, !TOUCH)]);
 const { sun, sunDir, animate } = buildWorld(scene), rides = buildRides(scene), more = buildMore(scene); rides.push(...more); if (TOUCH) sun.shadow.mapSize.set(1024, 1024);
 const DRINKS = { x: 4.6, z: 33.5 }; // the mango drink table just inside the gate
 { const { x, z } = DRINKS, b = new Batch('wood').box('#fff', 2.6, .08, 1, x, .92, z); for (const X of [-1.2, 1.2]) for (const Z of [-.4, .4]) b.box('#8a6a50', .07, .9, .07, x + X, .45, z + Z); b.use('plain').box('#ffb400', 2.64, .5, .03, x, .7, z + .52).box('#1f8a3b', 2.64, .1, .035, x, .46, z + .52);
@@ -85,10 +86,10 @@ for (let i = 0; i < (TOUCH ? 8 : 16); i++) { const z = ZONES.filter(z => z.deep)
 for (const r of rides) { // strangers already on the rides; the first five seats are for our group
   r.riders = r.seats.map((s, i) => {
     if (i < 5 || Math.random() < (['wheel', 'ship', 'coaster'].includes(r.id) ? (r.id === 'wheel' ? .45 : .1) : TOUCH ? .85 : .6)) return null;
-    const p = new Person(pick(CROWD)); p.pose = 'sit'; s.add(p.root); p.root.position.y = -.92; return p;
+    const p = new Person(pick(CROWD)); p.pose = 'sit'; p.sit = s.userData.sit; s.add(p.root); p.root.position.y = -.92; return p;
   });
 }
-const sitOn = (p, s) => { s.add(p.root); p.root.position.set(0, -.92, 0); p.root.rotation.y = 0; p.pose = 'sit'; };
+const sitOn = (p, s) => { s.add(p.root); p.root.position.set(0, -.92, 0); p.root.rotation.y = 0; p.pose = 'sit'; p.sit = s.userData.sit; };
 const standAt = (p, x, z, yaw) => { scene.add(p.root); p.pos.set(x, 0, z); p.yaw = yaw; p.root.rotation.y = yaw; p.pose = 'idle'; p.root.visible = true; };
 
 // ---------- game state ----------
@@ -398,7 +399,7 @@ function stepPals(dt) {
     }
     if (s.c && !r) { if (!p.cart) { p.cart = cartModel('#2f8fe0'); p.root.add(p.cart); p.cart.position.set(.34, 0, -.12); } p.cart.position.y = -p.pos.y; p.cart.visible = true; p.tag.position.y = 2.75; for (const w of p.cart.userData.wheels) w.rotation.x += (s.v || 0) * dt / .3; } else if (p.cart?.visible) { p.cart.visible = false; p.tag.position.y = 2.1; }
     extras?.dressPal(p, s.e || 0);
-    p.detail(true); p.update(dt, time);
+    p.detail(0); p.update(dt, time);
   }
 }
 setInterval(() => { if (!net?.live) return; const r = g.mode === 'ride' ? g.ride.id : null, f = v => Math.round(v * 100) / 100; if (!r) head.copy(me.pos); else me.root.getWorldPosition(head); net.send({ t: 's', n: NAMES.player === 'You' ? 'Player' : NAMES.player, h: hero, x: f(head.x), y: f(head.y), z: f(head.z), w: f(me.yaw), v: f(g.cart ? Math.abs(g.cart.v) : me.speed || 0), p: g.mode === 'air' ? 'fly' : me.pose, r, c: g.cart ? 1 : 0, e: extras.worn() }); }, 100);
@@ -571,7 +572,7 @@ function moveCamera(dt) {
   } else if (g.mode === 'ride') {
     me.root.getWorldPosition(head); camera.position.copy(g.ride.view); camera.up.set(0, 1, 0); camera.lookAt(head); fov = clamp(1900 / camera.position.distanceTo(head), 28, 62);
   } else {
-    g.eye += ((g.under ? .9 : me.duck ? 1.1 : 1.6) - g.eye) * (1 - Math.exp(-dt * 10)); const far = g.mode === 'drive' ? 6.4 : 4.2; fov += clamp((me.speed - 6) / 4.5) * 12; if (g.cart) { head.set(g.cart.x, 2.1, g.cart.z); fov = 62 + Math.abs(g.cart.v) * 1.1; } else head.set(me.pos.x, g.eye + me.pos.y, me.pos.z);
+    g.eye += ((g.mode === 'murga' ? .75 : g.under ? .9 : me.duck ? 1.1 : 1.6) - g.eye) * (1 - Math.exp(-dt * 10)); const far = g.mode === 'drive' ? 6.4 : g.mode === 'murga' ? 2.6 : 4.2; fov += clamp((me.speed - 6) / 4.5) * 12; if (g.cart) { head.set(g.cart.x, 2.1, g.cart.z); fov = 62 + Math.abs(g.cart.v) * 1.1; } else head.set(me.pos.x, g.eye + me.pos.y, me.pos.z);
     const cp = Math.cos(g.pitch); want.set(head.x + Math.sin(g.yaw) * cp * far, head.y + .25 - Math.sin(g.pitch) * far, head.z + Math.cos(g.yaw) * cp * far); want.y = Math.max(want.y, Math.min(.35, head.y - .1)); // looking up: slide along the ground
     const reach = g.mode === 'air' ? far : Math.max(.05, camReach(head, want)) * far; // falling off a ride: stay behind, never inside the car
     g.dist = reach < g.dist ? reach : g.dist + (reach - g.dist) * (1 - Math.exp(-dt * 4)); // in at once, out slowly
@@ -665,13 +666,13 @@ function step(dt) {
   stepWet(dt); more.tick(time); for (const z of ZONES) { const n = z.door.distanceToSquared(camera.position) < 8100; if (z.G) z.G.visible = n || z.door.distanceToSquared(camera.position) < 36000; if (n) z.tick?.(time); }
   if (g.mode !== 'ride') stepMeters(g.m, { rest: g.mode === 'sit' }, dt);
   if (g.vomitIn > 0 && g.mode === 'walk' && (g.vomitIn -= dt) <= 0) { g.vomitIn = 0; vomit(); }
-  stepSnack(dt); dress.step(); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); monkeys.step(dt, time); holi.step(dt); drone.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
+  stepSnack(dt); dress.step(); stepFriends(dt); crowd.forEach(p => stroll(p, dt)); masti.step(dt); wheels.step(dt); fair.step(dt, time); story.step(dt, time); extras.step(dt, time); monkeys.step(dt, time); animals.step(dt, time, camera.position); holi.step(dt); drone.step(dt, time); traffic.step(dt, time, camera.position, n => audio.sfx(n)); birds(dt, time, me.pos, me.speed > 4 || g.mode === 'drive', dark); separate(); stepDrops(dt);
   bar.rotation.z += ((g.inside ? 1.45 : 0) - bar.rotation.z) * (1 - Math.exp(-dt * 3)); bar.position.set(4.8 - Math.cos(bar.rotation.z) * 4.9, 1.05 - Math.sin(-bar.rotation.z) * 4.9, 40); bar.rotation.y = Math.PI; 
   if (g.mode === 'walk' && !talking && (chatT -= dt) < 0) { const p = crowd.filter(c => near(c.pos.x, c.pos.z, 9))[0]; chatT = 7 + Math.random() * 8; if (p) say('chatter', p.voice); }
   animate(dt);
   for (const p of everyone) if (p === me || p.scene || p.root.parent !== scene || p.pos.distanceToSquared(camera.position) < 3600) p.update(dt, time);
   fun.step(dt, time, dark);
-  if ((frame & 7) === 0) for (const p of everyone) p.detail(p === me || (p.root.parent === scene ? p.pos.distanceToSquared(camera.position) < 90 : p.held || !!g.ride?.riders.includes(p)));
+  if ((frame & 7) === 0) for (const p of everyone) { const d = p.root.parent === scene ? p.pos.distanceToSquared(camera.position) : p.held || g.ride?.riders.includes(p) ? 9 : 400; p.detail(p === me && !TOUCH || d < (TOUCH ? 6 : 26) ? 0 : p === me || d < (TOUCH ? 60 : 220) ? 1 : 2); };
   for (const r of rides) { const near = r === g.ride || r.door.distanceToSquared(camera.position) < 4900; for (const p of r.riders) if (p) { p.root.visible = near; if (near) p.update(dt, time); } }
   stepPals(dt);
   if (g.cart && wheels.tuned()) audio.setMusic(0); else if (g.mode !== 'ride') audio.setMusic(.7 * clamp(1.2 - Math.hypot(me.pos.x, me.pos.z - 14) / 60)); else audio.setMusic(g.ride?.theme ? 0 : .06); hearShow();
@@ -683,6 +684,7 @@ const HOLI_AT = spots.filter(s => ![0, 1, 2, 3, 4, 5, 6, 7].some(i => blocked(s.
 const fun = buildFun(scene, { g, me, spots, doors: [...ALL, ...STALLS].map(r => r.door), blocked, few: TOUCH, score, audio, toast, wet: wetGround, ripple }); GROUPS.Places.push(...MATS.map((m, i) => AT(`Bounce mat ${i + 1}`, m.x, m.z + 2.4)));
 const holi = buildHoli(scene, HOLI_AT, { g, me, keys, hold, crowd, friends, staff: masti.staff, chase: p => masti.chase(p), audio, say, toast, score, heat: n => masti.heat(n), blocked, event: k => masti.event(k) });
 const drone = buildDrone(scene, { g, me, heat: n => masti.heat(n), audio, toast });
+const animals = buildAnimals(scene, spots, LAKES, { g, me, settle, clearPath, blocked, circles, audio, toast, score, few: TOUCH });
 const monkeys = buildMonkeys(scene, spots, { g, me, clearPath, settle, holding: () => snackT > 0, drop: () => { snackT = 0; snack.removeFromParent(); }, audio, say, toast, score, event: k => masti.event(k), crowd });
 wheels = startCarts({ g, me, friends, crowd, staff: masti.staff, scene, keys, stick, carts, audio, say, toast, score, masti, settle, camYaw });
 const show = () => { $('fear').style.width = g.m.fear + '%'; $('dizzy').style.width = g.m.dizzy + '%'; $('heat').style.width = (g.heat || 0) * 100 + '%'; { const s = Math.floor((g.wanted || 0) + .001); $('stars').textContent = s ? '★'.repeat(s) + '☆'.repeat(5 - s) : ''; } $('breath').style.width = (g.water ? g.air : g.m.breath) * 100 + '%'; { const row = [g.m.fear > 2, g.m.dizzy > 2, g.heat > .02 || g.wanted > 0, (g.water ? g.air : g.m.breath) < .98]; row.forEach((on, i) => { $('left').children[i].hidden = !on; }); $('left').classList.toggle('calm', !row.some(Boolean)); } $('gl').classList.toggle('under', g.under > .3); setKeys(); const a = action(), t = a ? (TOUCH ? '' : 'E   ') + a[0] : ''; $('prompt').classList.toggle('show', !!a); if ($('prompt').textContent !== t) $('prompt').textContent = t; if (frame % 3 === 0) drawMap(); };
@@ -695,12 +697,12 @@ const setName = v => { const n = v.trim().slice(0, 14); NAMES.player = n || 'You
 story = startStory({ g, me, friends, crowd, scene, spots, say, toast, score, hud, later, audio, $, saved, rides: ALL, carts, party: t => night.party(t) }); const back = story.load();
 extras = startExtras({ g, me, friends, crowd, everyone, scene, spots, rides, say, toast, score, hud, audio, walkTo, settle, clearPath, setBalloons, setSky: t => { skyTime = t; }, party: t => night.party(t), holi: () => { holi.all(); hold('pichkari'); }, saved });
 let hero = 0;
-const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(true); g.story.wearCrown(); extras?.dress(); saved('hero', i); };
+const setHero = i => { hero = i; me.wear(HEROES[i]); me.detail(0); g.story.wearCrown(); extras?.dress(); saved('hero', i); };
 { // a small portrait of everyone you can be, drawn with the game's own renderer
   const set = new THREE.Scene(), cam = new THREE.PerspectiveCamera(17, 3 / 4, .1, 10), key = new THREE.DirectionalLight('#fff', 4.5), size = renderer.getSize(new THREE.Vector2()), pr = renderer.getPixelRatio(), mine = HEROES[+saved('hero')] ? +saved('hero') : 0;
   set.environment = scene.environment; set.environmentIntensity = 1.8; set.background = new THREE.Color('#9fd0ea'); key.position.set(.6, .6, 3); set.add(key); renderer.setPixelRatio(1); renderer.setSize(120, 160, false);
   HEROES.forEach((look, i) => {
-    const p = new Person(look); p.detail(true); for (let k = 0; k < 6; k++) p.update(.2, 0); set.add(p.root); const y = p.model.joints[2].y; cam.position.set(.35, y, 2); cam.lookAt(0, y + .01, 0); renderer.render(set, cam); set.remove(p.root);
+    const p = new Person(look); p.detail(0); for (let k = 0; k < 6; k++) p.update(.2, 0); set.add(p.root); const y = p.model.joints[2].y; cam.position.set(.35, y, 2); cam.lookAt(0, y + .01, 0); renderer.render(set, cam); set.remove(p.root);
     const label = document.createElement('label'), radio = Object.assign(document.createElement('input'), { type: 'radio', name: 'hero', checked: i === mine }), pic = Object.assign(document.createElement('canvas'), { width: 120, height: 160 });
     pic.getContext('2d').drawImage(renderer.domElement, 0, 0); radio.setAttribute('aria-label', look.label); radio.onchange = () => { setHero(i); if (time === 0) { g.show = performance.now() / 1000 + 3.5; audio.startAudio(); say('me_idle', null, true); } }; label.append(radio, pic); $('row').append(label); if (i === mine) requestAnimationFrame(() => label.scrollIntoView({ block: 'nearest', inline: 'center' }));
   });
@@ -824,5 +826,5 @@ addEventListener('contextmenu', e => { if (g.on) e.preventDefault(); });
 addEventListener('keyup', e => { keys[e.code] = false; if (/KeyE|Space/.test(e.code)) fair.fire(false); });
 if (!TOUCH) { $('gl').addEventListener('pointerdown', () => { if (g.on && g.mode === 'game') fair.fire(true); else if (g.on && holi.held()) keys.KeyH = true; }); addEventListener('pointerup', () => { fair.fire(false); keys.KeyH = false; }); }
 
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { fun, MATS, pickLine, floorAt, jets, far, holi, drone, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') window.game = { fun, MATS, pickLine, floorAt, jets, far, holi, drone, animals, monkeys, traffic, get extras() { return extras; }, story, carts, STALLS, get fair() { return fair; }, masti, say, start, g, me, friends, crowd, queue, rides, step, show, moveCamera, keys, press, action, renderer, scene, camera, blocked, everyone, spots, pals, get net() { return net; }, set sky(t) { skyTime = t; } };
 requestAnimationFrame(() => requestAnimationFrame(() => $('boot').remove())); // the first picture is drawn behind the loading screen

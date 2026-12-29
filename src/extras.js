@@ -35,7 +35,7 @@ export function startExtras({ holi, g, me, friends, crowd, everyone, scene, spot
   const black = '#14161a', WEAR = {
     chashma: ['sunglasses', 200, 'head', b => { b.box(black, .062, .042, .012, .036, .1, .104).box(black, .062, .042, .012, -.036, .1, .104).box(black, .03, .008, .01, 0, .11, .106); for (const s of [-1, 1]) b.box(black, .006, .01, .11, s * .074, .108, .052); }],
     topi: ['red cap', 150, 'head', b => b.add(new THREE.SphereGeometry(.124, 18, 10, 0, 6.3, 0, 1.5).scale(1, .85, 1.12), '#d8232f', 0, .145, .004).add(new THREE.CylinderGeometry(.095, .1, .012, 18, 1, false, -1.57, 3.14), '#a81522', 0, .155, .085)],
-    chain: ['gold chain', 900, 'spine', b => b.add(new THREE.TorusGeometry(.105, .011, 8, 30).scale(1, 1.25, 1).rotateX(-.28), '#ffc72a', 0, .4, .085).add(new THREE.CylinderGeometry(.034, .034, .012, 18).rotateX(Math.PI / 2 - .2), '#ffc72a', 0, .262, .13)],
+    chain: ['gold chain', 900, 'ribs', b => b.add(new THREE.TorusGeometry(.105, .011, 8, 30).scale(1, 1.25, 1).rotateX(-.28), '#ffc72a', 0, .095, .1).add(new THREE.CylinderGeometry(.034, .034, .012, 18).rotateX(Math.PI / 2 - .2), '#ffc72a', 0, -.04, .148)],
   }, kit = {}; let owned, item = 0; try { owned = JSON.parse(saved('wear')) || {}; } catch { owned = {}; } // name → worn or not
   function dress() { for (const k in WEAR) { if (!owned[k]) { kit[k]?.removeFromParent(); continue; } if (!kit[k]) { const b = new Batch('metal'); WEAR[k][3](b); kit[k] = b.mesh(); } me.b[WEAR[k][2]].add(kit[k]); } } dress();
   // the same things on other players, from one number: 1 glasses, 2 cap, 4 chain, 8 crown

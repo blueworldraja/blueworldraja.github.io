@@ -8,13 +8,19 @@ export const PAAN = { x: 14.5, z: 50 }, TOILETS = [];
 export function buildMasti(scene) {
   const b = new Batch('wood'), { x, z } = PAAN; box(x - 1.2, z - .8, x + 1.2, z + .8, 2.8);
   b.box('#2f7a4a', 2.4, 1.05, 1.5, x, .52, z).box('#f2c230', 2.5, .07, 1.6, x, 1.08, z).box('#2f7a4a', 2.4, 1.6, .1, x, 1.9, z - .75).box('#c4161c', 2.9, .1, 2.2, x, 2.75, z + .15, -.08);
-  for (let i = 0; i < 9; i++) for (let k = 0; k < 3; k++) b.use('plain').box(['#d3222f', '#f2c230', '#1c62c4', '#2f9e4a'][(i + k) % 4], .16, .24, .02, x - .96 + i * .24, 1.5 + k * .3, z - .68);
-  for (let i = 0; i < 5; i++) b.use('metal').cyl('#c9d1da', .09, .09, .2, x - .8 + i * .4, 1.2, z + .3, 12); scene.add(sign(['PAAN BHANDAR'], 2.6, .55, '#c4161c', '#ffe9b0', x, 2.42, z + .86));
+  for (const X of [-1.16, 1.16]) b.box('#2a6b42', .08, 2.7, .1, x + X, 1.35, z + .7).box('#2f7a4a', .06, 1.6, 1.2, x + X, 1.9, z - .15); for (const X of [-.8, 0, .8]) b.use('plain').box('#f2c230', .7, .62, .03, x + X, .56, z + .765).box('#c4161c', .6, .52, .03, x + X, .56, z + .775); // painted front panels
+  for (let i = 0; i < 11; i++) for (let k = 0; k < 7; k++) b.use('metal').box(['#d3222f', '#f2c230', '#1c62c4', '#2f9e4a', '#e8e2d0', '#8a2a8a'][(i * 2 + (k > 3)) % 6], .15, .1, .012, x - 1 + i * .2, 2.42 - k * .115, z - .55 + (k % 2) * .008, .06); // strips of sachets
+  for (let i = 0; i < 6; i++) b.use('glass').cyl('#dfe9ee', .085, .085, .2, x - 1 + i * .21, 1.22, z - .35, 16).use('plain').cyl(['#a5562a', '#e23a58', '#f2c230', '#7a3a1a', '#e8e2d0', '#2f9e4a'][i], .075, .075, .13, x - 1 + i * .21, 1.19, z - .35, 14).use('metal').cyl('#c4161c', .088, .088, .035, x - 1 + i * .21, 1.335, z - .35, 16);
+  for (let i = 0; i < 14; i++) b.use('leaf').add(new THREE.SphereGeometry(.1, 10, 6).scale(1, .12, 1.25), i % 3 ? '#4f9a3a' : '#6fb84a', x + .62 + Math.sin(i * 2.4) * .1, 1.13 + i * .012, z + .1 + Math.cos(i * 2.4) * .1, 0, i); // betel leaves
+  b.use('metal').cyl('#d9a441', .24, .24, .02, x - .1, 1.125, z + .25, 26).cyl('#d9a441', .09, .06, .16, x + .28, 1.2, z + .42, 18).cyl('#d9a441', .06, .09, .05, x + .28, 1.3, z + .42, 18); for (let i = 0; i < 7; i++) b.use('leaf').add(new THREE.ConeGeometry(.045, .1, 4), '#3f8a30', x - .1 + Math.cos(i * .9) * .14, 1.17, z + .25 + Math.sin(i * .9) * .14, .4, i); b.use('plain').box('#3a2a20', .34, .2, .14, x - .75, 1.22, z + .35).box('#c9b27a', .3, .16, .01, x - .75, 1.22, z + .425).cyl('#111', .012, .012, .12, x - .68, 1.24, z + .435, 8, Math.PI / 2);
+  b.use('glow').add(new THREE.SphereGeometry(.07, 12, 10), '#fff0b8', x, 2.5, z + .35).use('plain').cyl('#222', .02, .02, .2, x, 2.64, z + .35, 6); for (let i = 0; i < 24; i++) b.use('plain').add(new THREE.SphereGeometry(.045, 7, 6), i % 2 ? '#ff9a1a' : '#ffd23f', x - 1.15 + i * .1, 2.62 - Math.sin(i / 23 * Math.PI * 3) ** 2 * .1, z + .78); // marigolds
+  scene.add(sign(['MEETHA PAAN ₹20', 'SADA PAAN ₹10'], .62, .34, '#1f2b22', '#ffe9b0', x + .86, 1.75, z + .77), sign(['PAAN BHANDAR'], 2.6, .55, '#c4161c', '#ffe9b0', x, 2.42, z + .86));
   // shortcut: toilets take the first free spots of this list; add spots here if the park changes
   for (const [X, Z] of [[13, 24], [-24, -20], [-20, -44], [29, -20], [-84, 10.5], [-70, -106], [20, -113], [-96, -112], [72, -112], [-30, -168]]) {
     if (blocked(X, Z, 1.6) || blocked(X, Z + 2, .6)) continue;
     box(X - .8, Z - .8, X + .8, Z + .8, 2.6); TOILETS.push({ x: X, z: Z + 1.5, cx: X, cz: Z });
-    b.use('plain').box('#1f7fb8', 1.6, 2.4, 1.6, X, 1.2, Z).box('#f4f7f9', 1.75, .14, 1.75, X, 2.47, Z).box('#f4f7f9', .95, 1.95, .04, X, 1.02, Z + .81).box('#33404d', .5, .14, .02, X, 1.7, Z + .84).use('metal').cyl('#c9d1da', .04, .04, .08, X + .33, 1, Z + .86, 8, Math.PI / 2);
+    b.use('plain').box('#1f7fb8', 1.6, 2.4, 1.6, X, 1.2, Z).box('#22303a', 1.7, .1, 1.7, X, .05, Z).slab('#f4f7f9', [[.95, 2.42], [.9, 2.52], [-.9, 2.68], [-.95, 2.6], [-.95, 2.42]], 1.86, X, 0, Z, .03).box('#e9eef2', 1.1, 2.1, .04, X, 1.07, Z + .8).box('#f8fafb', .95, 1.95, .05, X, 1.04, Z + .82); for (const y of [.55, 1.32]) b.box('#dfe6ea', .7, y < 1 ? .7 : .55, .02, X, y, Z + .85); for (let k = 0; k < 5; k++) { b.box('#33404d', .5, .02, .03, X, 1.76 + k * .045, Z + .85, .4); for (const s of [-1, 1]) b.box('#155f8c', .03, .04, .9, X + s * .81, 1.8 + k * .09, Z); } for (let k = -3; k <= 3; k++) for (const s of [-1, 1]) b.box('#2a8fca', .03, 1.4, .06, X + s * .81, .85, Z + k * .21);
+    b.use('metal').box('#c9d1da', .05, .22, .03, X + .37, 1.02, Z + .86).box('#e6ebf0', .16, .035, .04, X + .32, 1.06, Z + .9).cyl('#2f9e4a', .03, .03, .02, X + .37, 1.2, Z + .86, 12, Math.PI / 2).cyl('#c9d1da', .06, .06, .7, X - .6, 2.9, Z - .6, 14).cyl('#c9d1da', .1, .08, .08, X - .6, 3.28, Z - .6, 14); for (const y of [.4, 1.7]) b.cyl('#c9d1da', .025, .025, .14, X - .5, y, Z + .85, 8);
     scene.add(sign(['TOILET'], 1.3, .34, '#0b3d91', '#fff', X, 2.18, Z + .84));
   }
   scene.add(b.mesh());
@@ -209,7 +215,7 @@ export function startMasti(c) {
   const empty = () => { g.bag = { cig: 0, gutka: 0, bottle: 0 }; g.chew = 0; }, fine = n => { n = Math.min(n, g.money); g.money -= n; empty(); };
   $('payfine').onclick = () => { fine(200 * g.rate); audio.sfx('coin'); toast(`₹${200 * g.rate} fine. Your things are gone too`); done(); };
   $('paybribe').onclick = () => { g.money -= 100 * g.rate; if (Math.random() < .6) { audio.sfx('coin'); say('bribe_ok', null, true); toast('He saw nothing'); } else { say('bribe_no', null, true); fine(200); toast('Wrong man! ₹200 more'); } done(); };
-  $('bemurga').onclick = () => { empty(); done('murga'); g.murga = 6; laughAt(me, 12, 5); say('murga', null, true); };
+  $('bemurga').onclick = () => { empty(); done('murga'); g.murga = 7; laughAt(me, 12, 6); say('murga', null, true); };
   $('runaway').onclick = () => { const p = g.by; done(); if (Math.random() < .5) { p.stun = 2.5; audio.sfx('thud'); toast('He slipped. Run!'); later(() => staff.forEach(q => { if (q.pos.distanceTo(me.pos) < 30) chase(q); }), 2.4); g.why = 'You ran away from the staff.'; } else { fine(300); audio.sfx('no'); toast('He held your collar. ₹300 fine'); } };
 
   // ---------- toilets ----------
@@ -232,7 +238,8 @@ export function startMasti(c) {
     step(dt) {
       time += dt; stepScenes(dt); stepStaff(dt); stepFight(dt); stepShoe(dt); stepStuff(dt); stepDare(dt);
       for (const p of everyone) { if (p.laugh > 0) { p.laugh -= dt; if (!p.scene && !p.held && p.root.parent === scene) { p.pose = 'laugh'; turn(p, Math.atan2(p.lookAt.pos.x - p.pos.x, p.lookAt.pos.z - p.pos.z), dt, 6); } } p.spitT = Math.max(0, (p.spitT || 0) - dt); p.drinkT = Math.max(0, (p.drinkT || 0) - dt); }
-      if (g.mode === 'murga') { me.pose = 'murga'; if ((g.murga -= dt) <= 0) { g.mode = 'walk'; me.pose = 'idle'; score(-15, 'Everyone saw that'); } }
+      if (g.mode === 'murga') { me.pose = 'murga'; const d = Math.atan2(Math.sin(me.yaw + .95 - g.yaw), Math.cos(me.yaw + .95 - g.yaw)); g.yaw += d * (1 - Math.exp(-dt * 4)); g.pitch += (-.12 - g.pitch) * (1 - Math.exp(-dt * 4)); // seen from the front, where it hurts
+        if ((g.murga -= dt) <= 0) { g.mode = 'walk'; me.pose = 'idle'; score(-15, 'Everyone saw that'); } }
     },
     action(near) {
       if (g.mode === 'hide') return ['Come out', leave];

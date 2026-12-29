@@ -39,10 +39,10 @@ export function buildRides(scene) {
     const cabins = [], by = [];
     for (let i = 0; i < M; i++) {
       const c = new THREE.Group(), g = new Batch('metal'), col = ['#d8232f', '#f2b90f', '#1c62c4'][i % 3];
-      g.box(col, 2.2, .12, 1.6, 0, -2.2, 0).box(col, 2.2, .9, .1, 0, -1.8, -.75).box(col, 2.2, .5, .1, 0, -1.95, .75).box(col, .1, .7, 1.6, -1.05, -1.85, 0).box(col, .1, .7, 1.6, 1.05, -1.85, 0)
-        .box('#5a4632', 1.95, .12, .5, 0, -1.76, -.42).add(new THREE.ConeGeometry(1, .5, 8).scale(1.3, 1, 1), col, 0, -.02, 0);
-      for (const x of [-1, 1]) g.cyl('#f4f6f8', .035, .035, 2.1, x, -1.2, -.7, 6).cyl('#f4f6f8', .035, .035, 2.1, x, -1.2, .7, 6);
-      g.beam('#f4f6f8', [-1.05, -1.35, .72], [1.05, -1.35, .72], .035);
+      g.box('#e8edf2', 2.1, .1, 1.5, 0, -2.2, 0).slab(col, [[-.72, -2.3], [-.8, -1.35], [-.7, -1.35], [-.62, -2.2]], 2.2, 0, 0, 0, .03).slab(col, [[.72, -2.3], [.8, -1.72], [.7, -1.72], [.62, -2.2]], 2.2, 0, 0, 0, .03);
+      for (const x of [-1.06, 1.06]) g.slab(col, [[.72, -2.3], [.8, -1.72], [.3, -1.62], [-.35, -1.42], [-.8, -1.35], [-.72, -2.3]], .08, x, 0, 0, .03).add(new THREE.SphereGeometry(.17, 18, 12).scale(.2, 1, 1), '#ffd23f', x * 1.05, -1.9, 0);
+      g.slab('#5a4632', [[.02, -1.82], [.02, -1.73], [-.44, -1.73], [-.62, -1.2], [-.69, -1.2], [-.56, -1.82]], 1.96, 0, 0, 0, .025).add(new THREE.ConeGeometry(1.45, .55, 16, 1).scale(1, 1, .78), col, 0, -.02, 0).add(new THREE.SphereGeometry(.1, 14, 10), '#ffd23f', 0, .27, 0); for (let k = 0; k < 16; k++) { const A = k / 16 * TAU; g.add(new THREE.SphereGeometry(.17, 10, 6, 0, TAU, 1.57, 1.57).scale(1, .9, .35), k % 2 ? '#fff' : '#ffd23f', Math.sin(A) * 1.42, -.29, Math.cos(A) * 1.11, 0, A); }
+      for (const x of [-1, 1]) g.cyl('#f4f6f8', .035, .035, 2.1, x, -1.2, -.7, 10).cyl('#f4f6f8', .035, .035, 2.1, x, -1.2, .7, 10); g.beam('#f4f6f8', [-1.05, -1.35, .72], [1.05, -1.35, .72], .035);
       c.add(g.mesh()); rotor.add(c); cabins.push(c); by.push([seat(c, .48, -1.6, -.4, 0), seat(c, -.48, -1.6, -.4, 0)]);
     }
     const ride = { id: 'wheel', name: 'AMPHIDO EYE', door: new THREE.Vector3(X, 0, Z + 7.4), view: new THREE.Vector3(X + 9, 12, Z + 31), rot: 0, w: 0, hold: 0, stuck: false,
@@ -112,8 +112,10 @@ export function buildRides(scene) {
     const cars = [], seats = [];
     for (let i = 0; i < 4; i++) {
       const c = new THREE.Group(), g = new Batch('metal');
-      g.box('#d81e4a', 1.5, .18, 2.2, 0, .3, 0).box('#d81e4a', .12, .55, 2.1, .74, .62, 0).box('#d81e4a', .12, .55, 2.1, -.74, .62, 0).box('#1b2230', 1.36, .95, .14, 0, 1, -.72, -.12).box('#1b2230', 1.36, .14, .55, 0, .68, -.4).box('#ffd23f', 1.5, .5, .15, 0, .6, 1.05).beam('#e8edf2', [-.66, 1.02, .18], [.66, 1.02, .18], .04);
-      if (!i) g.add(new THREE.SphereGeometry(.72, 18, 8, 0, TAU, 0, Math.PI / 2).scale(1, .62, .9), '#ffd23f', 0, .3, 1.1);
+      g.box('#22262c', 1.3, .16, 2.2, 0, .3, 0); for (const x of [-.72, .72]) g.slab('#d81e4a', [[1.12, .24], [1.16, .72], [.9, .86], [.25, .72], [-.3, .82], [-.8, 1.18], [-1.1, 1.14], [-1.12, .24]], .13, x, 0, 0, .05).slab('#ffd23f', [[1.05, .42], [1.05, .5], [.2, .46], [-1.05, .62], [-1.05, .5], [.2, .36]], .15, x, 0, 0, .01); g.slab('#d81e4a', [[1.16, .24], [1.16, .74], [1, .84], [.86, .3]], 1.4, 0, 0, 0, .05);
+      for (const x of [-.36, .36]) g.slab('#1b2230', [[-.05, .62], [-.03, .74], [-.5, .74], [-.62, 1.2], [-.7, 1.62], [-.84, 1.6], [-.8, 1.1], [-.7, .62]], .6, x, 0, 0, .05).add(new THREE.TorusGeometry(.2, .035, 8, 18, Math.PI), '#ffd23f', x, 1.04, .12); g.beam('#e8edf2', [-.66, 1.04, .16], [.66, 1.04, .16], .04);
+      for (const x of [-.55, .55]) for (const z of [-.8, .8]) g.cyl('#c9d1da', .11, .11, .1, x, .13, z, 16, 0, 0, Math.PI / 2);
+      if (!i) g.slab('#ffd23f', [[1.1, .24], [1.9, .3], [2.02, .42], [1.7, .72], [1.1, .86]], 1.36, 0, 0, 0, .12).use('glow').add(new THREE.SphereGeometry(.1, 14, 10), '#fff4c8', .42, .5, 1.86).add(new THREE.SphereGeometry(.1, 14, 10), '#fff4c8', -.42, .5, 1.86).use('metal');
       c.add(g.mesh()); at.add(c); cars.push(c); seats.push(seat(c, .36, .84, -.34, 0), seat(c, -.36, .84, -.34, 0));
     }
     const S = .03;

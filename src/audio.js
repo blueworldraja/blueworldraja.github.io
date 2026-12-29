@@ -36,7 +36,7 @@ export function scream(pitch = 1) {
   o.connect(f).connect(g).connect(master); o.start(t); v.start(t); o.stop(t + 1.2); v.stop(t + 1.2);
 }
 // Measured with an analyser: quiet sounds are lifted, sharp ones held back, so they sit together.
-const VOL = { dhol: .65, firework: 2.4, siren: 2.6, monkey: 2.6, pom: 3.2, pip: 3, wings: 2.2, moo: 1.7, coin: 2.2, win: 1.8, horn: 1.8, fail: 1.8, pop: .6, slap: .8 }, buses = {};
+const VOL = { dhol: .65, firework: 2.4, siren: 2.6, monkey: 2.6, pom: 3.2, pip: 3, wings: 2.2, moo: 1.7, cock: 2.2, bark: 1.8, coin: 2.2, win: 1.8, horn: 1.8, fail: 1.8, pop: .6, slap: .8 }, buses = {};
 export function sfx(name) {
   if (!ctx || !VOL[name]) return play(name);
   const all = master; if (!buses[name]) { buses[name] = ctx.createGain(); buses[name].gain.value = VOL[name]; buses[name].connect(master); }
@@ -69,6 +69,8 @@ function play(name) {
   if (name === 'wings') for (let i = 0; i < 14; i++) hit('bandpass', 700 + Math.random() * 500, t + i * .055 + Math.random() * .02, .05, .5 * (1 - i / 15), 1.2);
   if (name === 'pip') for (const a of [0, .16]) bend('square', 740, 720, t + a, .1, .035);
   if (name === 'pom') { const f = [330, 415, 494, 415]; f.forEach((q, i) => bend('sawtooth', q, q, t + i * .15, .14, .05)); }
+  if (name === 'cock') for (const [a, f, to, len] of [[0, 620, 760, .13], [.17, 760, 700, .12], [.32, 700, 1080, .2], [.54, 1080, 640, .75]]) { bend('sawtooth', f, to, t + a, len, .1); bend('square', f * 1.5, to * 1.5, t + a, len, .035); }
+  if (name === 'bark') for (const a of [0, .24]) { bend('sawtooth', 420, 170, t + a, .11, .22); bend('square', 300, 120, t + a, .09, .1); }
   if (name === 'monkey') for (let i = 0; i < 6; i++) bend('square', 900 + Math.random() * 500, 1500 + Math.random() * 700, t + i * .09, .07, .06);
   if (name === 'moo') { bend('sawtooth', 150, 105, t, 1.3, .22); bend('triangle', 300, 215, t + .05, 1.2, .16); }
   if (name === 'beep') for (const f of [392, 494]) for (const a of [0, .2]) bend('square', f, f, t + a, .15, .09);

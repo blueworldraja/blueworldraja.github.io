@@ -1,6 +1,6 @@
 // Fills the empty ground once everything else stands: planters with trees, flower beds, clipped bushes, statues, and carts that sell snacks.
 import * as THREE from 'three';
-import { Batch, PATHS, addTree, addPalm, bloom, sign, BENCHES } from './world.js';
+import { Batch, PATHS, addTree, addPalm, bloom, sign, BENCHES, POOLS } from './world.js';
 import { YARDS } from './rides.js';
 import { ZONES, LAND, RACKS } from './more.js';
 import { blocked, circle, box } from './collide.js';
@@ -16,7 +16,7 @@ const FLOWERS = ['#e23a58', '#f6c23a', '#ffffff', '#c060d8', '#ff7a2a', '#ff9ac0
 export function buildDecor(scene, rides) {
   const parts = {}, at = (x, z) => parts[(x < -40 ? 0 : 1) + (z < -90 ? 2 : 0)] ??= new Batch(); // four pieces, so what is behind you is not drawn
   const doors = [...rides, ...ZONES].map(r => r.door), sights = [...LAND, ...RACKS];
-  const free = (x, z, r) => !blocked(x, z, r + 1.35) && Math.hypot(x, z - 14) > 15 && !PATHS.some(([a, b, c, d]) => x > a - r - .5 && x < c + r + .5 && z > b - r - .5 && z < d + r + .5) && !YARDS.some(([a, b, c, d]) => x > a - 1.5 - r && x < c + 1.5 + r && z > b - 1.5 - r && z < d + 2 + r)
+  const free = (x, z, r) => !POOLS.some(p => Math.hypot((x - p.x) / (p.r + r + 1), (z - p.z) / (p.rz + r + 1)) < 1) && !blocked(x, z, r + 1.35) && Math.hypot(x, z - 14) > 15 && !PATHS.some(([a, b, c, d]) => x > a - r - .5 && x < c + r + .5 && z > b - r - .5 && z < d + r + .5) && !YARDS.some(([a, b, c, d]) => x > a - 1.5 - r && x < c + 1.5 + r && z > b - 1.5 - r && z < d + 2 + r)
     && !doors.some(d => Math.abs(x - d.x) < 4 + r && z - d.z > -4 - r && z - d.z < 8 + r) && !sights.some(s => Math.hypot(s.x - x, s.z - z) < 4.5 + r) && !BENCHES.some(s => Math.hypot(s[0] - x, s[1] - z) < 2.5 + r) && !(x > -126 && x < -94 && z > -111 && z < -82);
   const flower = (b, x, y, z) => { b.use('leaf').add(new THREE.PlaneGeometry(.55, .45).rotateY(rnd() * 3), '#e9ffd0', x, y + .16, z); const c = pick(FLOWERS); for (let k = 0; k < 3; k++) bloom(b, c, x + rnd() * .3 - .15, y + .26 + rnd() * .16, z + rnd() * .3 - .15); };
   const make = {

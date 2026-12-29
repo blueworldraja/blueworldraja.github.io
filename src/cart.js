@@ -3,18 +3,19 @@ import * as THREE from 'three';
 import { Batch, sign, floorAt } from './world.js';
 import { blocked, circles, pushOut } from './collide.js';
 import { clamp } from './state.js';
+import { wheels } from './traffic.js';
 
 const SEATS = [[-.34, .9, .12], [.34, .9, .12], [-.34, .9, -.78], [.34, .9, -.78], [0, .9, -.78]];
 export function model(col, police) {
   const b = new Batch('metal'), w = [];
-  b.box(col, 1.36, .3, 2.5, 0, .52, -.1).box(col, 1.3, .42, .55, 0, .78, 1.02, -.25).box('#f4f1e6', 1.2, .05, .5, 0, 1.06, .78).box('#22262c', 1.42, .1, 2.7, 0, .36, -.1);
+  b.slab(col, [[1.3, .4], [1.34, .72], [1.16, 1.0], [.72, 1.1], [.66, .56], [-1.05, .56], [-1.3, .74], [-1.36, .4]], 1.36, 0, 0, 0, .09).box('#f4f1e6', 1.2, .05, .34, 0, 1.1, .62).box('#22262c', 1.42, .1, 2.7, 0, .36, -.1);
   for (const z of [0, -.92]) b.use('plain').box('#e9ddc2', 1.24, .16, .5, 0, .82, z + .06).box('#e9ddc2', 1.24, .5, .12, 0, 1.12, z - .24, -.12); b.use('metal');
   for (const x of [-.6, .6]) b.beam('#eef2f5', [x, .7, .86], [x, 2.08, .5], .03).beam('#eef2f5', [x, .7, -1.25], [x, 2.08, -1.2], .03);
   b.box(col, 1.46, .09, 2.05, 0, 2.12, -.34).box('#fff', 1.5, .04, 2.1, 0, 2.06, -.34).beam('#22262c', [-.34, 1, .72], [-.34, 1.22, .5], .03).add(new THREE.TorusGeometry(.17, .022, 6, 18).rotateX(-.9), '#15181c', -.34, 1.24, .48);
   for (const x of [-.45, .45]) b.use('glow').add(new THREE.SphereGeometry(.09, 10, 8), '#fff6d0', x, .82, 1.3).box('#ff3030', .16, .08, .03, x, .62, -1.37).use('metal'); if (police) for (const x of [-.3, .3]) b.use('glow').box(x > 0 ? '#2f6bff' : '#ff2a2a', .34, .14, .2, x, 2.24, .1);
   const g = new THREE.Group(); g.add(b.mesh());
-  for (const x of [-.62, .62]) for (const z of [-.95, .85]) { const o = new Batch('plain').cyl('#17191c', .3, .3, .2, 0, 0, 0, 20, 0, 0, Math.PI / 2).use('metal').cyl('#c9d1da', .16, .16, .22, 0, 0, 0, 8, 0, 0, Math.PI / 2).box('#8a929b', .23, .26, .05, 0, 0, 0).mesh(); o.position.set(x, .3, z); g.add(o); w.push(o); }
-  const s = sign([police ? 'SECURITY' : 'BLUE WORLD'], 1.1, .22, police ? '#c4161c' : '#fff', police ? '#fff' : '#0b3d91', 0, 1.02, 1.33); s.rotation.x = -.25; g.add(s); g.userData.wheels = w; return g;
+  w.push(...wheels(g, .3, .2, [[-.62, -.95], [-.62, .85], [.62, -.95], [.62, .85]]));
+  const s = sign([police ? 'SECURITY' : 'BLUE WORLD'], 1.1, .22, police ? '#c4161c' : '#fff', police ? '#fff' : '#0b3d91', 0, .86, 1.29); s.rotation.x = -.55; g.add(s); g.userData.wheels = w; return g;
 }
 export function buildCarts(scene) {
   return [[-12, 33, Math.PI, '#2f8fe0'], [14, -8, 0, '#e2374f'], [-16, -98, 0, '#39b36a'], [40, -100, 0, '#f2b632'], [-84, -128, 0, '#a050d0'], [60, 34, -1.57, '#2f8fe0']].map(([x0, z0, yaw, col]) => {
@@ -28,14 +29,14 @@ export function startCarts({ g, me, friends, crowd, staff, scene, keys, stick, c
   let station = 1; const NAMES = ['Radio off', 'Dhol FM', 'Desi Disco', 'Purani Yaadein'];
   let hornT = 0, sayT = 0, near0 = 0; const patrol = model('#f4f6f8', true); patrol.visible = false; scene.add(patrol); let cop = null;
   const spot = (c, i) => { const [x, y, z] = SEATS[i], s = Math.sin(c.yaw), k = Math.cos(c.yaw); return [c.x + x * k + z * s, y - .92, c.z - x * s + z * k]; };
-  const put = (p, c, i) => { p.pos.set(...spot(c, i)); p.yaw = c.yaw; p.root.rotation.y = c.yaw; p.pose = 'sit'; p.speed = 0; };
+  const put = (p, c, i) => { p.pos.set(...spot(c, i)); p.yaw = c.yaw; p.root.rotation.y = c.yaw; p.pose = 'sit'; p.wheel = p === me; p.speed = 0; };
   function enter(c) {
     g.cart = c; g.mode = 'drive'; g.hop = false; g.vel.set(0, 0, 0); c.v = 0; g.yaw = c.yaw + Math.PI; g.pitch = -.14; c.crew = friends.filter(f => f.root.parent === scene && !f.held && !f.scene && !f.fight && !(f.stun > 0) && f.pos.distanceTo(me.pos) < 9).slice(0, 3); for (const f of c.crew) { f.held = true; f.route = []; }
     place(c, false); audio.sfx('door'); audio.radio(station); toast('Drive with the move keys'); say('cart_in', null, true); if (!c.mine) { c.mine = true; masti.event('cart'); score(20, 'Free ride!'); } masti.crime(3, 'You took a park cart.');
   }
   function leave() {
     const c = g.cart; if (!c) return; g.cart = null; c.v = 0; place(c, true); audio.motor(0); audio.radio(0); if (g.mode === 'drive') g.mode = 'walk';
-    [me, ...c.crew].forEach((p, i) => { const s = i % 2 ? 1 : -1; p.pos.set(c.x + Math.cos(c.yaw) * 1.5 * s + Math.sin(c.yaw) * (i > 1 ? -1 : .3), 0, c.z - Math.sin(c.yaw) * 1.5 * s + Math.cos(c.yaw) * (i > 1 ? -1 : .3)); p.held = false; p.ok = null; p.pose = 'idle'; settle(p, .35); }); c.crew = [];
+    [me, ...c.crew].forEach((p, i) => { const s = i % 2 ? 1 : -1; p.pos.set(c.x + Math.cos(c.yaw) * 1.5 * s + Math.sin(c.yaw) * (i > 1 ? -1 : .3), 0, c.z - Math.sin(c.yaw) * 1.5 * s + Math.cos(c.yaw) * (i > 1 ? -1 : .3)); p.held = p.wheel = false; p.ok = null; p.pose = 'idle'; settle(p, .35); }); c.crew = [];
   }
   g.leaveCart = leave;
   function drive(dt) {
