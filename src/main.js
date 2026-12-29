@@ -555,7 +555,7 @@ function stepWater(dt) {
   const p = g.carry; if (p) { p.pose = 'fly'; p.pos.set(me.pos.x, me.pos.y + 1.55, me.pos.z); p.yaw = me.yaw + 1.57; p.root.rotation.y = p.yaw; if (!pool) { g.carry = null; p.held = false; } }
   for (const p of everyone) {
     if (p.fly) { p.fly.y -= 9.8 * dt; p.pos.addScaledVector(p.fly, dt); p.pose = 'fly'; if (p.pos.y < floorAt(p.pos.x, p.pos.z) + .1 && p.fly.y < 0) { splashAt(p.pos.x, p.pos.z, 50); p.fly = null; p.held = false; p.ok = null; settle(p); if (!friends.includes(p)) p.stun = 1; } }
-    else if (!p.held && p.root.parent === scene && g.mode !== 'sit' && (p !== me || g.mode === 'walk' && !g.hop)) p.pos.y += ((p === me && dive ? -.95 : p === me && g.crawl ? -.2 : p === me && float ? Math.max(-.72, floorAt(p.pos.x, p.pos.z)) + (pool ? pool.wave(p.pos.x - pool.x, p.pos.z - pool.z, time) : 0) : floorAt(p.pos.x, p.pos.z, p.pos.y)) - p.pos.y) * (1 - Math.exp(-dt * 8));
+    else if (!p.held && p.root.parent === scene && g.mode !== 'sit' && (p !== me || g.mode === 'walk' && !g.hop)) p.pos.y += ((p === me && dive ? -.95 : p === me && g.crawl ? -.2 : p === me && float && pool ? Math.max(-.72, floorAt(p.pos.x, p.pos.z)) + pool.wave(p.pos.x - pool.x, p.pos.z - pool.z, time) : floorAt(p.pos.x, p.pos.z, p.pos.y)) - p.pos.y) * (1 - Math.exp(-dt * 8));
   }
 }
 
